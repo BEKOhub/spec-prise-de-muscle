@@ -1,0 +1,415 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+
+import { DEFAULT_START, WORKOUTS, exerciseName } from "../data/program.js";
+import { MEALS, SHOPPING, TARGETS, mealsFor, mealTotals, shoppingFor } from "../data/nutrition.js";
+import {
+  addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey, nextMonday,
+  performancesOf, plannedSets, programPosition, proteinOk, repsInReserve, reviewWeek, toKey, weekDates,
+  weekScore, weightReview, workoutOfDay,
+} from "../js/rules.js";
+import { defaultState, emptyDay, exportText, importText, loadState, saveState, STORAGE_KEY } from "../js/store.js";
+
+const START = DEFAULT_START;
+const ALL_MEALS = { matin: true, midi: true, collation: true, soir: true, nuit: true };
+
+// Construit des journées : averages = { semaine: moyenne visée }, 3 pesées par semaine.
+function daysWith(averages, { followed = 7, weighings = 3 } = {}) {
+  const days = {};
+  for (const [week, kg] of Object.entries(averages)) {
+    weekDates(START, Number(week)).forEach((date, i) => {
+      days[date] = { ...emptyDay(), weightKg: i < weighings ? kg : null };
+      if (i < followed) days[date].meals = { ...ALL_MEALS };
+    });
+  }
+  return days;
+}
+const review = (days, week, extra = {}) => weightReview({ startDate: START, days, ...extra }, week);
+const sets = (kg, ...reps) => reps.map((r) => ({ kg, reps: r }));
+const perf = (kg, ...reps) => ({ date: START, sets: sets(kg, ...reps), complete: true });
+const bench = WORKOUTS[0].exercises[0];
+
+describe("Calendrier", () => {
+  test("le programme va du lundi 28 décembre 2026 au dimanche 31 janvier 2027", () => {
+    assert.equal(new Date(2026, 11, 28).getDay(), 1);
+    assert.equal(endDate(START), "2027-01-31");
+  });
+
+  test("position : avant, pendant, après", () => {
+    assert.deepEqual(programPosition(START, "2026-12-25"), { phase: "avant", daysLeft: 3, week: 0, dayIndex: -1 });
+    assert.deepEqual(programPosition(START, "2026-12-28"), { phase: "pendant", daysLeft: 0, week: 1, dayIndex: 0 });
+    assert.deepEqual(programPosition(START, "2027-01-03"), { phase: "pendant", daysLeft: 0, week: 1, dayIndex: 6 });
+    assert.deepEqual(programPosition(START, "2027-01-04"), { phase: "pendant", daysLeft: 0, week: 2, dayIndex: 0 });
+    assert.equal(programPosition(START, "2027-01-31").week, 5);
+    assert.equal(programPosition(START, "2027-02-01").phase, "apres");
+  });
+
+  test("les dates restent en heure locale, même tard le soir ou au changement d'heure", () => {
+    assert.equal(toKey(new Date(2026, 11, 28, 23, 59)), "2026-12-28");
+    assert.equal(toKey(new Date(2026, 11, 28, 0, 1)), "2026-12-28");
+    assert.equal(addDays("2027-03-27", 2), "2027-03-29");
+    assert.equal(daysBetween("2027-03-27", "2027-03-29"), 2);
+    assert.equal(isDateKey("2027-02-30"), false);
+  });
+
+  test("une date de début est toujours un lundi", () => {
+    assert.equal(nextMonday("2026-12-28"), "2026-12-28");
+    assert.equal(nextMonday("2026-12-29"), "2027-01-04");
+    assert.equal(nextMonday("2027-01-03"), "2027-01-04");
+  });
+
+  test("le bilan porte sur la semaine en cours le dimanche, sinon sur la précédente", () => {
+    assert.equal(reviewWeek(START, "2026-12-27"), 0);
+    assert.equal(reviewWeek(START, "2027-01-02"), 0);
+    assert.equal(reviewWeek(START, "2027-01-03"), 1);
+    assert.equal(reviewWeek(START, "2027-01-04"), 1);
+    assert.equal(reviewWeek(START, "2027-01-17"), 3);
+    assert.equal(reviewWeek(START, "2027-02-10"), 5);
+  });
+});
+
+describe("Séance du jour", () => {
+  const on = (today, done = []) =>
+    workoutOfDay({
+      startDate: START, today, workouts: WORKOUTS,
+      sessions: done.map(([date, workoutId]) => ({ date, workoutId, completed: true, exercises: [] })),
+    });
+
+  test("semaine type", () => {
+    assert.equal(on("2026-12-28").workout.name, "Haut A");
+    const mon = ["2026-12-28", "haut-a"], tue = ["2026-12-29", "bas-a"], thu = ["2026-12-31", "haut-b"];
+    assert.equal(on("2026-12-29", [mon]).workout.name, "Bas A");
+    assert.equal(on("2026-12-30", [mon, tue]).status, "repos");
+    assert.equal(on("2026-12-31", [mon, tue]).workout.name, "Haut B");
+    assert.equal(on("2027-01-01", [mon, tue, thu]).workout.name, "Bas B");
+    assert.equal(on("2027-01-02", [mon, tue, thu, ["2027-01-01", "bas-b"]]).status, "repos");
+  });
+
+  test("une séance ratée se décale au lendemain", () => {
+    const tuesday = on("2026-12-29");
+    assert.equal(tuesday.workout.name, "Haut A");
+    assert.equal(tuesday.late, true);
+    assert.equal(on("2026-12-30", [["2026-12-29", "haut-a"]]).workout.name, "Bas A");
+  });
+
+  test("1er janvier férié : Bas B se fait le samedi 2", () => {
+    const done = [["2026-12-28", "haut-a"], ["2026-12-29", "bas-a"], ["2026-12-31", "haut-b"]];
+    assert.equal(on("2027-01-02", done).workout.name, "Bas B");
+  });
+
+  test("une séance faite aujourd'hui : on ne propose pas la suivante", () => {
+    assert.equal(on("2026-12-29", [["2026-12-29", "haut-a"]]).status, "fait");
+  });
+
+  test("la nouvelle semaine repart à zéro", () => {
+    assert.equal(on("2027-01-04").workout.name, "Haut A");
+    assert.equal(on("2027-01-04").late, false);
+  });
+
+  test("semaine 1 : une série de moins partout", () => {
+    for (const workout of WORKOUTS) {
+      for (const exercise of workout.exercises) {
+        assert.equal(plannedSets(exercise, 1), exercise.sets - 1);
+        for (const week of [2, 3, 4, 5]) assert.equal(plannedSets(exercise, week), exercise.sets);
+      }
+    }
+  });
+
+  test("reps en réserve par semaine", () => {
+    assert.deepEqual([1, 2, 3, 4, 5].map((w) => repsInReserve("haltere", w)), ["3", "2", "1 à 2", "1 à 2", "1 à 2"]);
+    assert.equal(repsInReserve("machine", 5), "0 à 1");
+  });
+});
+
+describe("Programme", () => {
+  test("nombre d'exercices et de séries de la spec", () => {
+    const shape = WORKOUTS.map((w) => w.exercises.map((e) => `${e.sets}x${e.repMin}-${e.repMax}/${e.restSec}`).join(" "));
+    assert.deepEqual(shape, [
+      "4x6-10/150 4x8-12/120 3x8-12/120 3x8-12/120 3x12-20/60 3x10-15/75 3x10-15/75",
+      "4x8-12/150 3x8-12/120 3x12-15/90 3x10-15/90 3x10-15/60 3x10-15/60",
+      "4x8-12/150 4x8-12/120 3x12-15/90 3x8-12/120 4x12-20/60 3x10-15/75 3x10-15/75",
+      "4x6-10/150 4x10-15/90 3x8-12/120 3x8-12/120 4x10-15/60 3x10-15/60",
+    ]);
+  });
+
+  test("un remplacement n'est jamais déjà prévu dans la même séance", () => {
+    for (const { exercises } of WORKOUTS) {
+      const ids = exercises.map((e) => e.id);
+      const swaps = exercises.map((e) => e.swapId);
+      assert.equal(new Set([...ids, ...swaps]).size, ids.length + swaps.length);
+      for (const id of swaps) assert.notEqual(exerciseName(id), id);
+    }
+  });
+});
+
+describe("Nutrition", () => {
+  test("les 5 repas donnent 2 840 kcal, 164 g de protéines, 355 g de glucides, 72 g de lipides", () => {
+    assert.deepEqual(mealTotals(0, ALL_MEALS), { kcal: 2840, prot: 164, gluc: 355, lip: 72 });
+    assert.deepEqual(mealTotals(0, {}), { kcal: 0, prot: 0, gluc: 0, lip: 0 });
+  });
+
+  test("les macros du menu tombent dans les zones correctes", () => {
+    const total = mealTotals(0);
+    for (const key of ["kcal", "prot", "gluc", "lip"]) {
+      assert.ok(total[key] >= TARGETS[key].min && total[key] <= TARGETS[key].max, key);
+    }
+  });
+
+  test("un ajustement change l'avoine du menu et des courses", () => {
+    const oats = (kcal) => mealsFor(kcal)[0].items.find((i) => i.oats).qty;
+    const bought = (kcal) => shoppingFor(kcal).find((i) => i.oats).qty;
+    assert.deepEqual([-150, 0, 150, 300].map(oats), [40, 80, 120, 160]);
+    assert.deepEqual([-150, 0, 150, 300].map(bought), [280, 560, 840, 1120]);
+    assert.equal(mealTotals(150).kcal, 2990);
+    assert.equal(mealTotals(-150).kcal, 2690);
+    assert.equal(MEALS[0].kcal, 621, "les données de départ ne sont pas modifiées");
+  });
+
+  test("les courses couvrent 7 jours de menu", () => {
+    const perDay = (name) => MEALS.flatMap((m) => m.items).filter((i) => i.name.includes(name)).reduce((t, i) => t + i.qty, 0);
+    const bought = (id) => SHOPPING.find((i) => i.id === id).qty;
+    assert.equal(perDay("dattes") * 7, bought("dattes"));
+    assert.equal(perDay("fraises") * 7, bought("fraises"));
+    assert.equal(perDay("légumes") * 7, bought("legumes"));
+    assert.equal(perDay("huile") * 7, bought("huile"));
+    assert.equal(perDay("viande") * 7, bought("viande-hachee"));
+  });
+
+  test("dépense estimée ≈ 2 570 kcal", () => {
+    assert.equal(Math.round(estimatedExpenditure({ heightCm: 173, startWeightKg: 72, age: 30 })), 2567);
+  });
+});
+
+describe("4.1 Poids", () => {
+  test("72,8 puis 73,1 (semaines 2 et 3) : vert, aucune action", () => {
+    const r = review(daysWith({ 2: 72.8, 3: 73.1 }), 3);
+    assert.equal(r.color, "vert");
+    assert.equal(r.message, "Parfait, ne change rien.");
+    assert.equal(r.change, 0.3);
+    assert.equal(r.action, null);
+  });
+
+  test("72,8 puis 72,8, repas suivis : propose +150 kcal", () => {
+    const r = review(daysWith({ 2: 72.8, 3: 72.8 }), 3);
+    assert.equal(r.color, "orange");
+    assert.equal(r.message, "Tu ne manges pas assez pour grossir.");
+    assert.deepEqual(r.action, { delta: 150, applied: false });
+    assert.equal(r.menuFirst, false);
+  });
+
+  test("moins de 5 journées suivies : d'abord suivre le menu, aucun changement proposé", () => {
+    const r = review(daysWith({ 2: 72.8, 3: 72.8 }, { followed: 4 }), 3);
+    assert.equal(r.menuFirst, true);
+    assert.equal(r.action, null);
+    assert.equal(review(daysWith({ 2: 72.8, 3: 72.8 }, { followed: 5 }), 3).menuFirst, false);
+  });
+
+  test("moins de 3 pesées dans l'une des deux semaines : aucun conseil sur les calories", () => {
+    const few = daysWith({ 3: 72.8 }, { weighings: 2 });
+    const enough = daysWith({ 2: 72.8 });
+    for (const days of [{ ...enough, ...few }, { ...daysWith({ 2: 72.8 }, { weighings: 2 }), ...daysWith({ 3: 72.8 }) }, {}]) {
+      const r = review(days, 3);
+      assert.equal(r.message, "Pas assez de pesées pour conclure");
+      assert.equal(r.action, null);
+      assert.equal(r.menuFirst, false);
+    }
+  });
+
+  test("semaine 1 → 2 : le chiffre, sans changer les calories", () => {
+    const r = review(daysWith({ 1: 72, 2: 73.2 }), 2);
+    assert.equal(r.change, 1.2);
+    assert.equal(r.color, "neutre");
+    assert.equal(r.action, null);
+  });
+
+  test("bornes : +0,15 et +0,50 sont dans le vert", () => {
+    const code = (to) => review(daysWith({ 2: 72.8, 3: to }), 3).code;
+    assert.equal(code(72.94), "lent");
+    assert.equal(code(72.95), "parfait");
+    assert.equal(code(73.3), "parfait");
+    assert.equal(code(73.31), "rapide");
+    assert.equal(code(72.1), "lent");
+  });
+
+  test("trop vite : attendre, puis -150 kcal si c'est pareil la semaine suivante", () => {
+    const days = daysWith({ 1: 72, 2: 72.8, 3: 73.5, 4: 74.2 });
+    assert.equal(review(days, 3).action, "attendre", "l'écart semaine 1 → 2 ne compte pas");
+    assert.deepEqual(review(days, 4).action, { delta: -150, applied: false });
+    assert.equal(review(daysWith({ 2: 72.8, 3: 73.1, 4: 73.8 }), 4).action, "attendre");
+  });
+
+  test("limites : +300 et -150 kcal au maximum", () => {
+    const slow = daysWith({ 2: 72.8, 3: 72.8 });
+    assert.deepEqual(review(slow, 3, { kcalAdjustment: 150 }).action, { delta: 150, applied: false });
+    assert.equal(review(slow, 3, { kcalAdjustment: 300 }).action, "limite");
+    const fast = daysWith({ 2: 72.8, 3: 73.5, 4: 74.2 });
+    assert.equal(review(fast, 4, { kcalAdjustment: -150 }).action, "limite");
+  });
+
+  test("un seul changement par semaine", () => {
+    const extra = { kcalAdjustment: 150, adjustments: [{ week: 3, date: "2027-01-17", delta: 150 }] };
+    assert.deepEqual(review(daysWith({ 2: 72.8, 3: 72.8 }), 3, extra).action, { delta: 150, applied: true });
+  });
+});
+
+describe("4.2 Exercices", () => {
+  const code = (...perfs) => adviceFor(bench, perfs).code;
+
+  test("aucun historique", () => {
+    assert.equal(adviceFor(bench, []).message, "Choisis une charge confortable, garde 3 reps en réserve.");
+  });
+  test("20 kg × 10, 10, 10, 10 : augmenter la charge, même dès la première fois", () => {
+    assert.equal(adviceFor(bench, [perf(20, 10, 10, 10, 10)]).message, "Augmente la charge la prochaine fois.");
+    assert.equal(code(perf(20, 9, 9, 9, 9), perf(20, 10, 10, 10, 10)), "augmenter");
+  });
+  test("une seule série faite au maximum ne suffit pas pour augmenter", () => {
+    assert.equal(code({ ...perf(20, 10), complete: false }), "continuer");
+  });
+  test("2 séries sous le bas de la fourchette : baisser", () => {
+    assert.equal(code(perf(20, 8, 7, 6, 6), perf(24, 7, 6, 5, 5)), "baisser");
+    assert.equal(code(perf(24, 7, 7, 6, 5)), "continuer");
+  });
+  test("même charge, plus de reps : progrès", () => {
+    assert.equal(code(perf(20, 9, 8, 7, 7), perf(20, 9, 9, 8, 7)), "progres");
+  });
+  test("aucun progrès sur 3 séances de suite", () => {
+    const flat = perf(20, 9, 8, 7, 7);
+    assert.equal(code(flat, flat), "continuer");
+    assert.equal(code(flat, flat, flat), "stagne");
+    assert.equal(code(perf(18, 9, 8, 7, 7), flat, flat), "continuer");
+  });
+  test("baisser la charge parce qu'elle était trop lourde n'est pas une stagnation", () => {
+    assert.equal(code(perf(24, 6, 5, 5, 5), perf(20, 8, 8, 8, 8), perf(20, 8, 8, 8, 8)), "continuer");
+    assert.equal(code(perf(24, 8, 8, 8, 8), perf(22, 8, 8, 8, 8), perf(20, 8, 8, 8, 8)), "stagne");
+  });
+  test("une série de plus n'est pas comptée comme un progrès", () => {
+    assert.deepEqual(comparePerformances(perf(20, 10, 9, 8), perf(20, 10, 9, 8, 7)), { kg: 0, reps: 0 });
+    assert.equal(code(perf(20, 10, 9, 8), perf(20, 10, 9, 8, 7)), "continuer");
+  });
+
+  test("historique : partagé entre séances, séparé pour le remplacement", () => {
+    const sessions = [
+      { date: "2027-01-08", workoutId: "bas-b", completed: true, exercises: [{ id: "leg-curl", sets: sets(30, 12, 12, 11, 10) }] },
+      { date: "2027-01-05", workoutId: "bas-a", completed: true, exercises: [
+        { id: "leg-curl", sets: sets(30, 12, 11) },
+        { id: "hack-squat", replaces: "presse-cuisses", sets: sets(60, 10, 10, 10, 10) },
+      ] },
+    ];
+    const history = (id) => performancesOf(id, { sessions, workouts: WORKOUTS, startDate: START });
+    assert.deepEqual(history("leg-curl").map((p) => [p.date, p.complete]), [["2027-01-05", false], ["2027-01-08", true]]);
+    assert.equal(history("hack-squat")[0].complete, true);
+    assert.equal(history("presse-cuisses").length, 0);
+  });
+});
+
+describe("4.3 Score de la semaine", () => {
+  test("protéines OK : 4 repas sur 5, dont midi et soir", () => {
+    const day = (...ids) => ({ meals: Object.fromEntries(Object.keys(ALL_MEALS).map((id) => [id, ids.includes(id)])) });
+    assert.equal(proteinOk(day("matin", "midi", "collation", "soir")), true);
+    assert.equal(proteinOk(day("matin", "midi", "collation", "nuit")), false);
+    assert.equal(proteinOk(day("midi", "soir", "nuit")), false);
+    assert.equal(proteinOk(undefined), false);
+  });
+
+  test("couleurs", () => {
+    const score = (sessionCount, proteinDays, nights) => {
+      const days = {};
+      weekDates(START, 1).forEach((date, i) => {
+        days[date] = { ...emptyDay(), sleepOk: i < nights, meals: i < proteinDays ? { ...ALL_MEALS } : {} };
+      });
+      const sessions = WORKOUTS.slice(0, sessionCount).map((w) => ({ date: addDays(START, w.day), workoutId: w.id, completed: true, exercises: [] }));
+      const s = weekScore({ startDate: START, days, sessions }, 1);
+      return [s.sessions.color, s.protein.color, s.sleep.color].join(" ");
+    };
+    assert.equal(score(4, 6, 5), "vert vert vert");
+    assert.equal(score(3, 5, 4), "orange orange orange");
+    assert.equal(score(3, 4, 3), "orange orange orange");
+    assert.equal(score(2, 3, 2), "rouge rouge rouge");
+  });
+});
+
+describe("Données", () => {
+  const memory = (initial = {}) => ({
+    data: { ...initial },
+    getItem(key) { return this.data[key] ?? null; },
+    setItem(key, value) { this.data[key] = value; },
+  });
+
+  function fullState() {
+    const state = defaultState();
+    state.profile.confirmed = true;
+    state.kcalAdjustment = 150;
+    state.adjustments = [{ week: 3, date: "2027-01-17", delta: 150 }];
+    state.days = daysWith({ 1: 72.1, 2: 72.8, 3: 72.8 });
+    state.sessions = [
+      { date: START, workoutId: "haut-a", completed: true, exercises: [{ id: "dc-halteres", sets: sets(20, 10, 9) }] },
+      { date: "2026-12-29", workoutId: "bas-a", completed: false, exercises: [{ id: "hack-squat", sets: sets(62.5, 10), replaces: "presse-cuisses" }] },
+    ];
+    state.measurements = [{ date: START, armCm: 33.5, chestCm: null, waistCm: 80, thighCm: null }];
+    state.shopping = { poulet: true };
+    state.active = { slot: 0, draft: { kg: 62.5, reps: 9 }, edit: null, restEndsAt: 1798400000000, restSec: 150 };
+    return state;
+  }
+
+  test("export puis import : mêmes données", () => {
+    assert.deepEqual(importText(exportText(fullState())), fullState());
+    assert.deepEqual(importText(exportText(defaultState())), defaultState());
+  });
+
+  test("enregistrer puis relire : mêmes données", () => {
+    const storage = memory();
+    assert.equal(saveState(fullState(), storage), true);
+    assert.deepEqual(loadState(storage), { state: fullState(), problem: null });
+  });
+
+  test("l'exemple de la spec (section 5.5) s'importe", () => {
+    const example = {
+      version: 1,
+      profile: { heightCm: 173, startWeightKg: 72, age: 30, startDate: "2026-12-28" },
+      kcalAdjustment: 0,
+      days: { "2026-12-28": { weightKg: 72.0, meals: { matin: true, midi: true, collation: false, soir: true, nuit: true }, creatine: true, water: true, sleepOk: true } },
+      sessions: [{ date: "2026-12-28", workoutId: "haut-a", completed: true, exercises: [{ id: "dc-halteres", sets: [{ kg: 20, reps: 10 }, { kg: 20, reps: 9 }] }] }],
+      measurements: [{ date: "2026-12-28", armCm: null, chestCm: null, waistCm: null, thighCm: null }],
+    };
+    const state = importText(JSON.stringify(example));
+    for (const key of ["days", "sessions", "measurements", "kcalAdjustment"]) assert.deepEqual(state[key], example[key]);
+  });
+
+  test("un mauvais fichier est refusé, des valeurs folles sont ignorées", () => {
+    for (const text of ["", "bonjour", "[]", "{}", '{"version":2,"days":{},"sessions":[]}']) assert.throws(() => importText(text));
+    const state = importText(JSON.stringify({
+      version: 1, kcalAdjustment: 9000, days: { "2027-13-40": {}, "2027-01-04": { weightKg: "<b>72</b>" } },
+      sessions: [null, { date: "2027-01-04", workoutId: "haut-a", exercises: [{ id: "dc-halteres", sets: [{ kg: -5, reps: 3 }, { kg: 20, reps: 8 }] }] }],
+    }));
+    assert.equal(state.kcalAdjustment, 0);
+    assert.deepEqual(state.days, { "2027-01-04": emptyDay() });
+    assert.deepEqual(state.sessions[0].exercises[0].sets, [{ kg: 20, reps: 8 }]);
+  });
+
+  test("des données illisibles sont mises de côté, pas écrasées", () => {
+    const storage = memory({ [STORAGE_KEY]: "{abîmé" });
+    assert.equal(loadState(storage).problem, "illisible");
+    assert.equal(storage.data[`${STORAGE_KEY}-illisible`], "{abîmé");
+  });
+});
+
+describe("Hors ligne", () => {
+  const root = new URL("../", import.meta.url);
+
+  test("sw.js met en cache tous les fichiers de l'appli, et rien d'absent", () => {
+    const found = readFileSync(new URL("sw.js", root), "utf8").matchAll(/"\.\/([^"]*)"/g);
+    const listed = [...new Set([...found].map((m) => m[1]).filter(Boolean))];
+    for (const file of listed) assert.ok(existsSync(new URL(file, root)), `${file} n'existe pas`);
+    const needed = ["index.html", "style.css", "manifest.webmanifest"];
+    for (const dir of ["js", "data", "icons"]) needed.push(...readdirSync(new URL(`${dir}/`, root)).map((f) => `${dir}/${f}`));
+    assert.deepEqual(listed.sort(), needed.sort());
+  });
+
+  test("aucun chemin absolu ni adresse externe dans les fichiers servis", () => {
+    for (const file of ["index.html", "style.css", "manifest.webmanifest", "sw.js", "js/app.js", "js/chart.js", "js/store.js"]) {
+      const text = readFileSync(new URL(file, root), "utf8").replaceAll("http://www.w3.org/2000/svg", "");
+      assert.doesNotMatch(text, /https?:\/\/|(?:src|href)="\/|from "\/|url\(\//, file);
+    }
+  });
+});

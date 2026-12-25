@@ -1,1 +1,51 @@
-# spec-prise-de-muscle
+# Prise de muscle, 5 semaines
+
+Appli web personnelle, pour téléphone : séances, repas, poids et conseils, du lundi 28 décembre 2026 au dimanche 31 janvier 2027.
+
+HTML, CSS et JavaScript simples. Aucune dépendance, aucune étape de build, aucun serveur.
+
+## Mettre en ligne (GitHub Pages)
+
+1. Rendre le dépôt public (**Settings → General → Change visibility**) : avec un compte GitHub gratuit, Pages ne marche pas sur un dépôt privé.
+2. **Settings → Pages → Deploy from a branch**, puis `main` et `/ (root)`, et enregistrer.
+3. Attendre quelques minutes, puis ouvrir `https://<utilisateur>.github.io/spec-prise-de-muscle/` sur le téléphone.
+4. Faire « Ajouter à l'écran d'accueil », puis **toujours ouvrir l'appli par son icône**. Sur iPhone, l'icône et Safari n'ont pas les mêmes données : installer avant de commencer à noter.
+
+## Mettre à jour
+
+À chaque changement, modifier `VERSION` en haut de `sw.js` (`"v1"` → `"v2"`…). Sur le téléphone, la nouvelle version apparaît à la deuxième ouverture. Les données sont gardées.
+
+## Essayer sur un ordinateur
+
+```
+python3 -m http.server     # puis http://localhost:8000
+node --test                # tests des règles, des données et du mode hors ligne
+```
+
+Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
+
+## Vie privée
+
+Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer les données du navigateur efface le suivi : exporter chaque dimanche (Progrès → Réglages). Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.
+
+## Où sont les choses
+
+| Fichier | Rôle |
+|---|---|
+| `data/program.js` | Exercices, séries, repos, remplacements, semaines |
+| `data/nutrition.js` | Repas, cibles, échanges, courses |
+| `js/rules.js` | Règles de conseil, fonctions pures |
+| `js/store.js` | Enregistrement, export, import |
+| `js/chart.js` | Courbe du poids en SVG |
+| `js/app.js` | Navigation et écrans |
+
+## Choix faits quand la spec laissait un doute
+
+- **Comparer deux séances** : sur le même nombre de séries. Sinon, passer de 3 à 4 séries (semaine 1 → 2, ou leg curl du mardi → vendredi) compterait comme un progrès.
+- **« Aucun progrès sur 3 séances »** : les 3 dernières séances de l'exercice, sans hausse de charge ni de reps de l'une à l'autre. Une baisse de charge conseillée par l'appli ne compte pas comme un échec.
+- **« Augmente la charge »** : seulement si toutes les séries prévues ont été faites.
+- **Repas suivis** : même définition que « protéines OK » (4 repas sur 5, dont midi et soir).
+- **Trop vite deux semaines de suite** : l'écart semaine 1 → 2 ne compte pas, à cause de l'eau. Le premier -150 kcal possible arrive donc au bilan de la semaine 4.
+- **Bilan** : il porte sur la semaine en cours le dimanche, et sur la semaine précédente les autres jours.
+- **Macros de 40 g d'avoine** : 5 g de protéines, 24 g de glucides, 3 g de lipides (la spec ne donne que les 150 kcal).
+- **Champs ajoutés aux données** : `adjustments` (un seul changement par semaine), `active` (reprise de séance), `shopping` (courses cochées), `profile.health` et `profile.confirmed`.
