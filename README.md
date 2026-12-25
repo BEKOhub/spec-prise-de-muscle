@@ -32,6 +32,7 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 
 | Fichier | Rôle |
 |---|---|
+| `SPEC-prise-de-muscle.md` | La spec d'origine |
 | `data/program.js` | Exercices, séries, repos, remplacements, semaines |
 | `data/nutrition.js` | Repas, cibles, échanges, courses |
 | `js/rules.js` | Règles de conseil, fonctions pures |
