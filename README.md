@@ -1,6 +1,6 @@
 # Prise de muscle, 5 semaines
 
-Appli web personnelle, pour téléphone : séances, repas, poids et conseils, du lundi 28 décembre 2026 au dimanche 31 janvier 2027.
+Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, du lundi 28 décembre 2026 au dimanche 31 janvier 2027.
 
 HTML, CSS et JavaScript simples. Aucune dépendance, aucune étape de build, aucun serveur.
 

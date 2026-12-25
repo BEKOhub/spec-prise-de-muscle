@@ -17,6 +17,9 @@ let { state, problem } = loadState();
 let shownDay = todayKey();
 const ui = { tab: "aujourdhui", food: "menu", settings: false, open: new Set(), kgError: false };
 
+// Sur iPad il y a la place : le détail des séances est ouvert d'office.
+if (matchMedia("(min-width: 740px) and (min-height: 500px)").matches) WORKOUTS.forEach((workout) => ui.open.add(`seance-${workout.id}`));
+
 /* ---------- Outils ---------- */
 
 // Espaces insécables du français : « : », « ? » ou une unité ne passent jamais seuls à la ligne.
@@ -93,6 +96,14 @@ function ask({ title, text, ok, danger = false }) {
     document.body.append(dialog);
     dialog.showModal();
   });
+}
+
+// Deux colonnes sur iPad, une seule sur téléphone (gauche puis droite). Une colonne vide disparaît.
+function columns(left, right) {
+  const keep = (list) => [list].flat(Infinity).filter(Boolean);
+  const [a, b] = [keep(left), keep(right)];
+  if (!a.length || !b.length) return [...a, ...b];
+  return h("div", { class: "colonnes" }, h("div", { class: "colonne" }, a), h("div", { class: "colonne" }, b));
 }
 
 function fold(id, summary, ...children) {
@@ -231,36 +242,37 @@ function todayPoster(today, position) {
   if (running) {
     const workout = workoutById(running.workoutId);
     body = [
-      h("p", { class: "affiche-titre" }, workout.name),
-      h("p", {}, running.date === today ? "Séance en cours" : `Séance commencée ${longDate(running.date)}, pas encore terminée`),
-      h("button", { class: "bouton clair", id: "reprendre", onclick: () => go("seance") }, "Reprendre la séance"),
+      h("div", {},
+        h("p", { class: "affiche-titre" }, workout.name),
+        h("p", {}, running.date === today ? "Séance en cours" : `Séance commencée ${longDate(running.date)}, pas encore terminée`)),
+      h("div", {}, h("button", { class: "bouton clair", id: "reprendre", onclick: () => go("seance") }, "Reprendre la séance")),
     ];
   } else if (plan.status === "a-faire") {
     const { workout } = plan;
     body = [
-      h("p", { class: "affiche-titre" }, workout.name),
-      h("p", {}, `${workout.duration}, ${workout.exercises.length} exercices`),
-      plan.late && h("p", {}, `Prévue ${DAY_NAMES[workout.day]}, décalée à aujourd'hui.`),
-      today.endsWith("-01-01") && h("p", {}, TEXTS.holiday),
-      weekPlan(position.week),
-      h("button", { class: "bouton clair", id: "commencer", onclick: () => startWorkout(workout.id) }, "Commencer la séance"),
+      h("div", {},
+        h("p", { class: "affiche-titre" }, workout.name),
+        h("p", {}, `${workout.duration}, ${workout.exercises.length} exercices`),
+        plan.late && h("p", {}, `Prévue ${DAY_NAMES[workout.day]}, décalée à aujourd'hui.`),
+        today.endsWith("-01-01") && h("p", {}, TEXTS.holiday)),
+      h("div", {},
+        weekPlan(position.week),
+        h("button", { class: "bouton clair", id: "commencer", onclick: () => startWorkout(workout.id) }, "Commencer la séance")),
     ];
   } else if (plan.status === "fait") {
-    body = [
+    body = h("div", {},
       h("p", { class: "affiche-titre" }, `${plan.workout.name} : fait ✓`),
-      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : "Les 4 séances de la semaine sont faites."),
-    ];
+      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : "Les 4 séances de la semaine sont faites."));
   } else {
-    body = [
+    body = h("div", {},
       h("p", { class: "affiche-titre" }, "Repos"),
       h("p", {}, sunday ? "Bilan de la semaine : 5 min." : `${TEXTS.rest}.`),
-      plan.next && !sunday && h("p", {}, `Prochaine séance : ${plan.next.name}, ${DAY_NAMES[plan.next.day]}.`),
-    ];
+      plan.next && !sunday && h("p", {}, `Prochaine séance : ${plan.next.name}, ${DAY_NAMES[plan.next.day]}.`));
   }
   return h("section", { class: "affiche" },
     h("p", { class: "affiche-date" }, longDate(today)),
     h("div", { class: "affiche-semaine" }, h("h1", {}, `Semaine ${position.week} / ${WEEK_COUNT}`), barbell(position.week)),
-    body);
+    h("div", { class: "affiche-corps" }, body));
 }
 
 function profileFields(prefix) {
@@ -382,18 +394,15 @@ function viewToday() {
           h("h1", {}, position.daysLeft === 1 ? "C'est demain" : `Plus que ${position.daysLeft} jours`), barbell(0)),
         h("p", {}, `Début ${longDate(startDate)} avec la séance ${WORKOUTS[0].name}.`),
         h("p", {}, "D'ici là, fais les courses de la première semaine.")),
-      welcomeCard(),
-      shoppingCard(),
+      columns(welcomeCard(), shoppingCard({ wide: state.profile.confirmed })),
     ];
   }
   if (position.phase === "apres") return finalReview(today);
   return [
     todayPoster(today, position),
-    welcomeCard(),
-    position.dayIndex === 6 && exportReminder(),
-    todayMeals(today),
-    todayHabits(today),
-    todayWeight(today, position),
+    columns(
+      [welcomeCard(), position.dayIndex === 6 && exportReminder(), todayMeals(today)],
+      [todayHabits(today), todayWeight(today, position)]),
   ];
 }
 
@@ -424,24 +433,27 @@ function finalReview(today) {
     activeSession() && h("section", { class: "carte" },
       h("h2", {}, "Une séance n'est pas terminée"),
       h("button", { class: "bouton", id: "reprendre", onclick: () => go("seance") }, "Reprendre la séance")),
-    h("section", { class: "carte" },
-      h("h2", {}, "Poids"), h("p", {}, weightText), h("p", { class: "discret" }, TEXTS.creatineWater)),
-    h("section", { class: "carte" },
-      h("h2", {}, "Force"),
-      h("p", {}, compared.length
-        ? `${improved} exercices sur ${compared.length} en progrès entre la première et la dernière séance.`
-        : "Pas assez de séances notées pour comparer.")),
-    h("section", { class: "carte" },
-      h("h2", {}, "Régularité"),
-      h("dl", { class: "faits" },
-        h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * 4}`)),
-        h("div", {}, h("dt", {}, "Jours avec protéines OK"), h("dd", {}, `${total((w) => followedDays(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)),
-        h("div", {}, h("dt", {}, "Nuits de 7 h ou plus"), h("dd", {}, `${total((w) => goodNights(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)))),
-    measurementsCard(today),
-    h("section", { class: "carte" },
-      h("h2", {}, "Garde tes données"),
-      h("p", {}, "Exporte-les une dernière fois."),
-      h("button", { class: "bouton", id: "export-final", onclick: exportData }, "Exporter mes données")),
+    columns([
+      h("section", { class: "carte" },
+        h("h2", {}, "Poids"), h("p", {}, weightText), h("p", { class: "discret" }, TEXTS.creatineWater)),
+      h("section", { class: "carte" },
+        h("h2", {}, "Force"),
+        h("p", {}, compared.length
+          ? `${improved} exercices sur ${compared.length} en progrès entre la première et la dernière séance.`
+          : "Pas assez de séances notées pour comparer.")),
+      h("section", { class: "carte" },
+        h("h2", {}, "Régularité"),
+        h("dl", { class: "faits" },
+          h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * 4}`)),
+          h("div", {}, h("dt", {}, "Jours avec protéines OK"), h("dd", {}, `${total((w) => followedDays(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)),
+          h("div", {}, h("dt", {}, "Nuits de 7 h ou plus"), h("dd", {}, `${total((w) => goodNights(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)))),
+    ], [
+      measurementsCard(today),
+      h("section", { class: "carte" },
+        h("h2", {}, "Garde tes données"),
+        h("p", {}, "Exporte-les une dernière fois."),
+        h("button", { class: "bouton", id: "export-final", onclick: exportData }, "Exporter mes données")),
+    ]),
   ];
 }
 
@@ -474,7 +486,7 @@ function viewWorkoutList() {
   return [
     h("header", { class: "titre" }, h("h1", {}, "Séances"), h("p", {}, intro)),
     running && h("section", { class: "carte" }, h("h2", {}, `Semaine ${week} / ${WEEK_COUNT}`), weekPlan(week), h("p", { class: "discret" }, TEXTS.rir)),
-    h("section", { class: "groupe" }, WORKOUTS.map((workout) => {
+    h("section", { class: "groupe tuiles" }, WORKOUTS.map((workout) => {
       const session = done.find((s) => s.workoutId === workout.id);
       const isToday = plan.status === "a-faire" && plan.workout === workout;
       const status = session ? `Faite ✓` : isToday ? "Aujourd'hui" : DAY_NAMES[workout.day];
@@ -582,7 +594,7 @@ function viewSession(session) {
     return order.find((i) => !isFull(workout.exercises[i])) ?? null;
   };
 
-  return [
+  return h("div", { class: "seance-ecran" },
     h("header", { class: "seance-tete" },
       h("div", {},
         h("p", { class: "discret" }, `${workout.name}, exercice ${active.slot + 1} / ${workout.exercises.length}`),
@@ -590,7 +602,7 @@ function viewSession(session) {
           h("span", { class: `${isFull(e) ? "pleine" : ""} ${i === active.slot ? "ici" : ""}` })))),
       h("button", { class: "bouton secondaire petit", id: "terminer", onclick: finishWorkout }, "Terminer")),
 
-    h("section", { class: "exercice" },
+    h("section", { class: "exercice" }, h("div", { class: "infos" },
       h("h1", {}, current.name),
       current.swapped && h("p", { class: "discret" }, `À la place de : ${planned.name}`),
       h("dl", { class: "reperes" },
@@ -600,7 +612,7 @@ function viewSession(session) {
       h("p", { class: "derniere" }, last ? ["La dernière fois : ", h("strong", {}, setsText(last.sets))] : "Première fois sur cet exercice."),
       !mine.length && !editing && h("p", { class: "note" }, mark("neutre"), h("span", {},
         last ? "Dernier conseil : " : "", adviceFor(planned, past).message)),
-      setBoxes,
+      setBoxes),
       finished ? sessionAdvice() : sessionInput()),
 
     h("nav", { class: "duo", "aria-label": "Exercices" },
@@ -610,8 +622,7 @@ function viewSession(session) {
     h("section", { class: "groupe" },
       active.slot === 0 && fold("echauffement", "Échauffement", h("p", {}, TEXTS.warmup)),
       fold("douleur", "Une douleur ?", h("p", {}, TEXTS.pain), h("p", {}, TEXTS.danger)),
-      fold("reserve", "C'est quoi, « en réserve » ?", h("p", {}, TEXTS.rir))),
-  ];
+      fold("reserve", "C'est quoi, « en réserve » ?", h("p", {}, TEXTS.rir))));
 
   function sessionInput() {
     const { step, unit } = GEAR[current.gear];
@@ -697,13 +708,13 @@ const quantity = ({ qty, unit }) => {
   return unit ? `${fr(qty, 2)} ${unit}` : fr(qty, 0);
 };
 
-function shoppingCard() {
+function shoppingCard({ wide = false } = {}) {
   const items = shoppingFor(state.kcalAdjustment);
   const left = items.filter((item) => !state.shopping[item.id]).length;
   return h("section", { class: "carte" },
     h("h2", {}, "Courses de la semaine"),
     h("p", { class: "discret" }, left ? `Encore ${plural(left, "article")} à prendre.` : "Tout est pris."),
-    h("div", { class: "liste" }, items.map((item) => checkRow({
+    h("div", { class: wide ? "liste deux" : "liste" }, items.map((item) => checkRow({
       id: `course-${item.id}`, checked: Boolean(state.shopping[item.id]), title: item.name, side: quantity(item),
       onchange: (event) => update((s) => {
         if (event.target.checked) s.shopping[item.id] = true;
@@ -727,7 +738,7 @@ function menuView() {
   return [
     adjustment !== 0 && h("p", { class: "note" }, mark("neutre"),
       h("span", {}, `Ajustement validé : ${signed(adjustment, "kcal", 0)} par jour, sur l'avoine du matin.`)),
-    h("section", { class: "groupe" }, mealsFor(adjustment).map((meal) => h("article", { class: "repas" },
+    h("section", { class: "groupe tuiles trois" }, mealsFor(adjustment).map((meal) => h("article", { class: "repas" },
       h("div", { class: "ligne" }, h("h2", {}, meal.name), h("strong", {}, `${meal.kcal} kcal`)),
       meal.note && h("p", { class: "discret" }, meal.note),
       h("ul", {}, meal.items.map((item) => h("li", {}, `${quantity(item)} ${item.name}`))),
@@ -749,19 +760,18 @@ function menuView() {
 }
 
 function swapsView() {
-  return [
+  return columns(
     h("section", { class: "carte" },
       h("h2", {}, "Si je n'ai pas…"),
       h("dl", { class: "echanges" }, SWAPS.map((s) => h("div", {}, h("dt", {}, s.from), h("dd", {}, s.to))))),
     h("section", { class: "carte" },
       h("h2", {}, "Compléments"),
       h("dl", { class: "echanges" }, SUPPLEMENTS.map((s) => h("div", {}, h("dt", {}, s.name), h("dd", {}, `${s.dose}. ${s.when}.`)))),
-      h("ul", { class: "texte" }, SUPPLEMENT_NOTES.map((note) => h("li", {}, note)))),
-  ];
+      h("ul", { class: "texte" }, SUPPLEMENT_NOTES.map((note) => h("li", {}, note)))));
 }
 
 function viewFood() {
-  const views = { menu: ["Menu", menuView], courses: ["Courses", shoppingCard], echanges: ["Échanges", swapsView] };
+  const views = { menu: ["Menu", menuView], courses: ["Courses", () => shoppingCard({ wide: true })], echanges: ["Échanges", swapsView] };
   return [
     h("header", { class: "titre" }, h("h1", {}, "Repas")),
     h("div", { class: "segments", role: "group", "aria-label": "Partie des repas" }, Object.entries(views).map(([id, [label]]) => h("button", {
@@ -814,24 +824,34 @@ function weightMessage(week) {
     ]);
 }
 
+let drawChart = null;
+
 function chartCard(position) {
   const { startDate, startWeightKg } = state.profile;
   const readout = h("p", { class: "lecture", "aria-live": "polite" });
   const hasData = Object.values(state.days).some((d) => d.weightKg !== null);
   readout.textContent = hasData ? "Touche la courbe pour lire un jour." : "Ta première pesée apparaîtra ici.";
-  const width = Math.min(document.documentElement.clientWidth, 560) - 64;
+  // La courbe est dessinée une fois la carte à l'écran, à sa largeur réelle (voir drawChart).
+  const chart = h("div", { class: "courbe-boite" });
+  drawChart = () => {
+    const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const width = Math.round(chart.clientWidth / scale);
+    if (width < 100) return; // page pas encore affichée : redessinée au prochain changement de taille
+    chart.replaceChildren(weightChart({
+      startDate, days: state.days, startWeight: startWeightKg, gain: TARGET_GAIN, currentWeek: position.phase === "pendant" ? position.week : 0,
+      width, height: width > 420 ? 300 : 232,
+      onRead: ({ date, kg, week, average }) => {
+        readout.replaceChildren(h("strong", {}, `${fr(kg, 1, 1)} kg`), ` ${longDate(date)}, moyenne S${week} : ${fr(average, 1, 1)} kg`);
+      },
+    }));
+  };
   const key = (kind, text) => h("span", {}, h("i", { class: `cle ${kind}`, "aria-hidden": "true" }), text);
   const weeks = Array.from({ length: WEEK_COUNT }, (_, i) => i + 1);
   return h("section", { class: "carte" },
     h("h2", {}, "Poids"),
     h("p", { class: "legende" }, key("cle-pesee", "Pesée"), key("cle-moyenne", "Moyenne de la semaine"), key("cle-zone", "Zone cible")),
     readout,
-    weightChart({
-      startDate, days: state.days, startWeight: startWeightKg, gain: TARGET_GAIN, currentWeek: position.phase === "pendant" ? position.week : 0, width,
-      onRead: ({ date, kg, week, average }) => {
-        readout.replaceChildren(h("strong", {}, `${fr(kg, 1, 1)} kg`), ` ${longDate(date)}, moyenne S${week} : ${fr(average, 1, 1)} kg`);
-      },
-    }),
+    chart,
     fold("chiffres", "Voir les chiffres", h("table", {},
       h("thead", {}, h("tr", {}, ["Semaine", "Pesées", "Moyenne", "Écart"].map((t) => h("th", {}, t)))),
       h("tbody", {}, weeks.map((week) => {
@@ -894,7 +914,7 @@ function strengthCard() {
 const MEASURE_NAMES = { armCm: "Bras", chestCm: "Poitrine", waistCm: "Taille", thighCm: "Cuisse" };
 const MEASURE_WEEKS = [1, 3, 5];
 
-function measurementsCard(today) {
+function measurementsCard(today, kind = "") {
   const { startDate } = state.profile;
   const { phase, week } = programPosition(startDate, today);
   const editable = phase !== "avant" && MEASURE_WEEKS.includes(week) ? week : null;
@@ -908,7 +928,7 @@ function measurementsCard(today) {
     entry[key] = value;
     if (MEASURES.every((k) => entry[k] === null)) state.measurements = state.measurements.filter((m) => m !== entry);
   };
-  return h("section", { class: "carte" },
+  return h("section", { class: `carte ${kind}` },
     h("h2", {}, "Mensurations"),
     h("p", { class: "discret" }, editable
       ? `Facultatif, en cm. Mesure-toi cette semaine, et prends une photo.`
@@ -933,11 +953,8 @@ function viewProgress() {
   return [
     h("header", { class: "titre ligne" }, h("h1", {}, "Progrès"),
       h("button", { class: "bouton secondaire petit", id: "reglages", onclick: () => { ui.settings = true; render({ top: true }); } }, "Réglages")),
-    weightMessage(week),
-    chartCard(position),
-    scoreCard(week, position),
+    columns([weightMessage(week), chartCard(position)], [scoreCard(week, position), measurementsCard(today, "en-dernier")]),
     strengthCard(),
-    measurementsCard(today),
   ];
 }
 
@@ -977,7 +994,7 @@ async function importData(event) {
     return;
   }
   const count = Object.keys(imported.days).length;
-  const text = `Le fichier contient ${plural(count, "jour")} et ${plural(imported.sessions.length, "séance")}. Il remplace tout ce qui est sur ce téléphone.`;
+  const text = `Le fichier contient ${plural(count, "jour")} et ${plural(imported.sessions.length, "séance")}. Il remplace tout ce qui est sur cet appareil.`;
   if (!await ask({ title: "Importer ce fichier ?", text, ok: "Importer" })) return;
   update(() => { state = imported; });
   toast("Données importées.");
@@ -1005,24 +1022,27 @@ function viewSettings() {
   return [
     h("header", { class: "titre ligne" }, h("h1", {}, "Réglages"),
       h("button", { class: "bouton secondaire petit", id: "retour", onclick: () => { ui.settings = false; render({ top: true }); } }, "‹ Progrès")),
-    h("section", { class: "carte" },
-      h("h2", {}, "Profil"),
-      profileFields("profil"),
-      h("p", { class: "discret" }, `Dépense estimée : environ ${fr(need, 0)} kcal par jour. Le menu vise ${fr(TARGETS.kcal.value + state.kcalAdjustment, 0)} kcal, puis la balance décide.`),
-      healthChoice("profil")),
-    h("section", { class: "carte" },
-      h("h2", {}, "Date de début"),
-      h("div", { class: "champ" },
-        h("label", { for: "debut" }, "Toujours un lundi"),
-        h("span", { class: "champ-boite" }, h("input", { id: "debut", type: "date", value: profile.startDate, onchange: changeStart }))),
-      profile.startDate !== DEFAULT_START && h("p", { class: "discret" }, `Date prévue au départ : ${longDate(DEFAULT_START)}.`)),
-    h("section", { class: "carte" },
-      h("h2", {}, "Données"),
-      h("p", { class: "discret" }, "Tout reste sur ce téléphone. Exporte chaque dimanche pour ne rien perdre."),
-      h("button", { class: "bouton", id: "exporter", onclick: exportData }, "Exporter mes données"),
-      h("label", { class: "bouton secondaire fichier" }, "Importer un fichier",
-        h("input", { type: "file", id: "importer", accept: ".json,application/json", onchange: importData })),
-      h("button", { class: "bouton danger-lien", id: "effacer", onclick: eraseAll }, "Tout effacer")),
+    columns(
+      h("section", { class: "carte" },
+        h("h2", {}, "Profil"),
+        profileFields("profil"),
+        h("p", { class: "discret" }, `Dépense estimée : environ ${fr(need, 0)} kcal par jour. Le menu vise ${fr(TARGETS.kcal.value + state.kcalAdjustment, 0)} kcal, puis la balance décide.`),
+        healthChoice("profil")),
+      [
+        h("section", { class: "carte" },
+          h("h2", {}, "Date de début"),
+          h("div", { class: "champ" },
+            h("label", { for: "debut" }, "Toujours un lundi"),
+            h("span", { class: "champ-boite" }, h("input", { id: "debut", type: "date", value: profile.startDate, onchange: changeStart }))),
+          profile.startDate !== DEFAULT_START && h("p", { class: "discret" }, `Date prévue au départ : ${longDate(DEFAULT_START)}.`)),
+        h("section", { class: "carte" },
+          h("h2", {}, "Données"),
+          h("p", { class: "discret" }, "Tout reste sur cet appareil. Exporte chaque dimanche pour ne rien perdre."),
+          h("button", { class: "bouton", id: "exporter", onclick: exportData }, "Exporter mes données"),
+          h("label", { class: "bouton secondaire fichier" }, "Importer un fichier",
+            h("input", { type: "file", id: "importer", accept: ".json,application/json", onchange: importData })),
+          h("button", { class: "bouton danger-lien", id: "effacer", onclick: eraseAll }, "Tout effacer")),
+      ]),
   ];
 }
 
@@ -1074,7 +1094,7 @@ const TABS = {
 };
 
 const PROBLEMS = {
-  stockage: "Impossible d'enregistrer sur ce téléphone. Quitte la navigation privée ou libère de la place.",
+  stockage: "Impossible d'enregistrer sur cet appareil. Quitte la navigation privée ou libère de la place.",
   illisible: "Les données enregistrées étaient illisibles. Une copie est gardée ; importe ton dernier export dans Réglages.",
 };
 
@@ -1082,11 +1102,13 @@ function render({ top = false } = {}) {
   const focused = document.activeElement?.id;
   const position = window.scrollY;
   shownDay = todayKey();
+  drawChart = null;
   const content = [problem && h("p", { class: "note orange" }, mark("orange"), h("span", {}, PROBLEMS[problem])), TABS[ui.tab][1]()];
   $("ecran").replaceChildren(...content.flat(Infinity).filter(Boolean));
   $("onglets").replaceChildren(...Object.entries(TABS).map(([id, [label]]) => h("button", {
     id: `onglet-${id}`, "aria-current": ui.tab === id ? "page" : null, onclick: () => go(id),
   }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[id] })), h("span", {}, label))));
+  drawChart?.();
   renderTimer();
   window.scrollTo(0, top ? 0 : position);
   // Pas les champs texte : sinon le clavier du téléphone resterait ouvert.
@@ -1107,7 +1129,7 @@ let lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {
   if (window.innerWidth === lastWidth) return; // l'ouverture du clavier ne change que la hauteur
   lastWidth = window.innerWidth;
-  if (ui.tab === "progres") render();
+  drawChart?.();
 });
 
 // Appli ouverte aussi dans un autre onglet : on reprend ses données.

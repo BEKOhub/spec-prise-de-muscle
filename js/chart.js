@@ -14,14 +14,13 @@ export const fr = (number, digits = 1, min = 0) =>
   number.toLocaleString("fr-FR", { maximumFractionDigits: digits, minimumFractionDigits: min });
 
 const DAYS = WEEK_COUNT * 7;
-const HEIGHT = 232;
 const PAD = { top: 14, right: 10, bottom: 26, left: 30 };
 
 /**
- * @param width largeur réelle en pixels, pour garder un texte lisible sur tous les écrans
+ * @param width largeur de la carte ; le SVG est ensuite mis à l'échelle avec le reste du texte
  * @param onRead appelé avec { date, kg, week, average } quand on touche la courbe
  */
-export function weightChart({ startDate, days, startWeight, gain, currentWeek, width, onRead }) {
+export function weightChart({ startDate, days, startWeight, gain, currentWeek, width, height, onRead }) {
   const points = [];
   const averages = [];
   for (let week = 1; week <= WEEK_COUNT; week += 1) {
@@ -34,12 +33,12 @@ export function weightChart({ startDate, days, startWeight, gain, currentWeek, w
   const low = Math.floor(Math.min(...values) - 0.4);
   const high = Math.ceil(Math.max(...values) + 0.3);
   const right = width - PAD.right;
-  const bottom = HEIGHT - PAD.bottom;
+  const bottom = height - PAD.bottom;
   const x = (day) => PAD.left + ((day + 0.5) / DAYS) * (right - PAD.left);
   const y = (kg) => bottom - ((kg - low) / (high - low)) * (bottom - PAD.top);
 
   const root = svg("svg", {
-    viewBox: `0 0 ${width} ${HEIGHT}`, width, height: HEIGHT, class: "courbe", tabindex: 0, role: "img",
+    viewBox: `0 0 ${width} ${height}`, class: "courbe", tabindex: 0, role: "img",
     "aria-label": `Courbe du poids sur ${WEEK_COUNT} semaines. Les chiffres sont dans le tableau sous la courbe.`,
   });
 
@@ -52,7 +51,7 @@ export function weightChart({ startDate, days, startWeight, gain, currentWeek, w
   }
   for (let week = 1; week <= WEEK_COUNT; week += 1) {
     root.append(svg("text", {
-      class: week === currentWeek ? "axe axe-actuel" : "axe", x: x((week - 1) * 7 + 3), y: HEIGHT - 6, "text-anchor": "middle",
+      class: week === currentWeek ? "axe axe-actuel" : "axe", x: x((week - 1) * 7 + 3), y: height - 6, "text-anchor": "middle",
     }, `S${week}`));
   }
 
