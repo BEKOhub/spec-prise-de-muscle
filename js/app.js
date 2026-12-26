@@ -1,6 +1,7 @@
 // Navigation et écrans.
 
 import { DEFAULT_START, GEAR, TARGET_GAIN, TEXTS, WEEKS, WEEK_COUNT, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
+import { MOVES, MUSCLES } from "../data/moves.js";
 import { NOTES, SUPPLEMENTS, SUPPLEMENT_NOTES, SWAPS, STEP, TARGETS, mealTotals, mealsFor, shoppingFor } from "../data/nutrition.js";
 import {
   FOLLOW_MENU, MIN_WEIGHINGS, addDays, adviceFor, comparePerformances, endDate, estimatedExpenditure, followedDays, goodNights, hasImproved,
@@ -106,6 +107,88 @@ function ask({ title, text, ok, danger = false }) {
     buttons: [{ label: "Annuler", value: false, kind: "secondaire" }, { label: ok, value: true, kind: danger ? "danger" : "" }],
   });
 }
+
+/* ---------- Mouvement 3D ---------- */
+
+const movie = h("canvas", { role: "img" }); // une seule image 3D, déplacée là où il faut
+let player = null;
+let loading = null;
+
+function loadPlayer() {
+  loading ??= import("./figure.js").then(({ createPlayer }) => {
+    player = createPlayer(movie);
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    dark.addEventListener("change", () => player.setDark(dark.matches));
+    player.setDark(dark.matches);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) Object.assign(player, { still: true, playing: false });
+    mountMove();
+  }).catch(() => {
+    // Appareil sans 3D : l'appli marche comme avant, sans les animations.
+    document.documentElement.classList.add("sans-3d");
+  });
+}
+
+// Met l'animation dans la fenêtre ouverte, sinon dans l'écran affiché.
+function mountMove() {
+  const spot = document.querySelector("dialog [data-mouvement]") ?? document.querySelector("#ecran [data-mouvement]");
+  if (!spot) return;
+  if (!player) {
+    loadPlayer();
+    return;
+  }
+  const id = spot.dataset.mouvement;
+  spot.prepend(movie);
+  movie.setAttribute("aria-label", `Animation 3D : ${exerciseName(id)}`);
+  player.show(id);
+}
+
+function openMove(id, swapId) {
+  let shown = id;
+  let grab = null;
+  const view = h("div", {
+    class: "mouvement-vue", "data-mouvement": id,
+    onpointerdown: (event) => { grab = event.clientX; view.setPointerCapture(event.pointerId); },
+    onpointermove: (event) => {
+      if (grab === null) return;
+      player?.rotate(((grab - event.clientX) * 220) / view.clientWidth);
+      grab = event.clientX;
+    },
+    onpointerup: () => { grab = null; },
+    onpointercancel: () => { grab = null; },
+  });
+  const title = h("h2", { id: "question" });
+  const facts = h("ul", { class: "muscles" });
+  const pause = h("button", { class: "bouton secondaire", id: "mouvement-pause", onclick: () => { player.playing = !player.playing; fill(); } });
+  const other = h("button", { class: "bouton lien", id: "mouvement-autre", onclick: () => { shown = shown === id ? swapId : id; fill(); } });
+  const dialog = h("dialog", { class: "mouvement-grand", "aria-labelledby": "question" },
+    title, view, h("p", { class: "discret" }, "Fais glisser le doigt sur l'image pour tourner autour."), facts,
+    h("div", { class: "duo" }, pause, h("button", { class: "bouton", id: "mouvement-fermer", onclick: () => dialog.close() }, "Fermer")), other);
+
+  function fill() {
+    const { main, also = [] } = MOVES[shown];
+    const names = (list) => list.map((muscle) => MUSCLES[muscle]).join(", ");
+    title.textContent = nbsp(exerciseName(shown));
+    view.dataset.mouvement = shown;
+    facts.replaceChildren(
+      h("li", { class: "principal" }, h("strong", {}, "Travaille surtout : "), names(main)),
+      ...(also.length ? [h("li", {}, h("strong", {}, "Aide : "), names(also))] : []));
+    pause.textContent = player?.playing === false ? "Lire" : "Pause";
+    other.textContent = nbsp(shown === id ? `Voir le remplacement : ${exerciseName(swapId)}` : `Revenir à : ${exerciseName(id)}`);
+    mountMove();
+  }
+  const before = player?.playing;
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (player && before !== undefined) player.playing = before;
+    mountMove();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  if (player && !matchMedia("(prefers-reduced-motion: reduce)").matches) player.playing = true;
+  fill();
+}
+
+/* ---------- Mise en page ---------- */
 
 // Deux colonnes sur iPad, une seule sur téléphone (gauche puis droite). Une colonne vide disparaît.
 function columns(left, right) {
@@ -470,9 +553,11 @@ function finalReview(today) {
 
 function exerciseTable(workout, week) {
   return h("ol", { class: "exercices" }, workout.exercises.map((e) => h("li", {},
-    h("strong", {}, e.name),
-    h("span", {}, `${plannedSets(e, week)} × ${e.repMin}-${e.repMax}, repos ${restText(e.restSec)}`),
-    h("span", { class: "discret" }, `Remplacement : ${e.swap}`))));
+    h("div", {},
+      h("strong", {}, e.name),
+      h("span", {}, `${plannedSets(e, week)} × ${e.repMin}-${e.repMax}, repos ${restText(e.restSec)}`),
+      h("span", { class: "discret" }, `Remplacement : ${e.swap}`)),
+    h("button", { class: "bouton secondaire petit voir-3d", id: `voir-${workout.id}-${e.id}`, "aria-label": `Voir le mouvement : ${e.name}`, onclick: () => openMove(e.id, e.swapId) }, "Voir"))));
 }
 
 function viewWorkoutList() {
@@ -612,13 +697,19 @@ function viewSession(session) {
       h("button", { class: "bouton secondaire petit", id: "terminer", onclick: finishWorkout }, "Terminer")),
 
     h("section", { class: "exercice" }, h("div", { class: "infos" },
-      h("h1", {}, current.name),
-      current.swapped && h("p", { class: "discret" }, `À la place de : ${planned.name}`),
+      h("div", { class: "exo-tete" },
+        h("div", {},
+          h("h1", {}, current.name),
+          current.swapped && h("p", { class: "discret" }, `À la place de : ${planned.name}`),
+          h("p", { class: "derniere" }, last ? ["La dernière fois : ", h("strong", {}, setsText(last.sets))] : "Première fois sur cet exercice.")),
+        h("button", {
+          class: "mouvement", id: "mouvement", "data-mouvement": current.id, "aria-label": `Voir le mouvement en grand : ${current.name}`,
+          onclick: () => openMove(current.id, current.swapped ? planned.id : planned.swapId),
+        }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" })))),
       h("dl", { class: "reperes" },
         h("div", {}, h("dt", {}, "Séries × reps"), h("dd", {}, `${target} × ${planned.repMin}-${planned.repMax}`)),
         h("div", {}, h("dt", {}, "En réserve"), h("dd", {}, `${repsInReserve(current.gear, week)} reps`)),
         h("div", {}, h("dt", {}, "Repos"), h("dd", {}, restText(planned.restSec)))),
-      h("p", { class: "derniere" }, last ? ["La dernière fois : ", h("strong", {}, setsText(last.sets))] : "Première fois sur cet exercice."),
       !mine.length && !editing && h("p", { class: "note" }, mark("neutre"), h("span", {},
         last ? "Dernier conseil : " : "", adviceFor(planned, past).message)),
       setBoxes),
@@ -1199,6 +1290,7 @@ function render({ top = false } = {}) {
     id: `onglet-${id}`, "aria-current": ui.tab === id ? "page" : null, onclick: () => go(id),
   }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[id] })), h("span", {}, label))));
   drawChart?.();
+  mountMove();
   renderTimer();
   window.scrollTo(0, top ? 0 : position);
   // Pas les champs texte : sinon le clavier du téléphone resterait ouvert.

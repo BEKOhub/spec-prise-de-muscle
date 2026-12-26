@@ -197,7 +197,9 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .carte .pli summary, .carte .pli-corps { padding-left: 0; padding-right: 0; }
 .carte .pli-corps { padding-bottom: 0.25rem; }
 .exercices { list-style: none; display: grid; gap: 0.75rem; }
-.exercices li { display: grid; }
+.exercices li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.exercices li > div { display: grid; min-width: 0; }
+.exercices .bouton { flex: none; }
 .texte { padding-left: 1.25rem; display: grid; gap: 0.5rem; }
 
 /* ---------- Séance ---------- */
@@ -208,11 +210,13 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .etapes .pleine { background: var(--serie); }
 .etapes .ici { box-shadow: 0 0 0 2px var(--fond), 0 0 0 3.5px var(--encre); }
 .exercice, .infos { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+.exo-tete { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; }
+.exo-tete > div { display: grid; gap: 0.25rem; }
 .reperes { display: grid; grid-template-columns: 1.2fr 1.1fr 1fr; gap: 0.5rem; }
 .reperes dt { font-size: 0.8125rem; color: var(--encre-2); }
 .reperes dd { font-weight: 700; font-size: 1.0625rem; white-space: nowrap; }
 .derniere { color: var(--encre-2); }
-.derniere strong { color: var(--encre); }
+.derniere strong { color: var(--encre); display: inline-block; }
 .series { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.375rem; }
 .serie { min-height: 3.5rem; border: 1.5px dashed var(--trait); border-radius: 0.625rem; background: none; padding: 0.25rem 2px; display: grid; align-content: center; justify-items: center; }
 .serie small { font-size: 0.75rem; color: var(--encre-2); }
@@ -234,16 +238,49 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .conseil { background: var(--surface); border-radius: var(--rayon); padding: 1.125rem 1rem 1rem; display: grid; gap: 0.75rem; }
 .conseil-texte { font-size: 1.375rem; line-height: 1.25; font-weight: 750; letter-spacing: -0.01em; text-wrap: balance; }
 
+/* ---------- Mouvement 3D ---------- */
+.mouvement { position: relative; width: 6.5rem; height: 6.5rem; padding: 0; border: 0; border-radius: var(--rayon); background: var(--surface); overflow: hidden; }
+.mouvement canvas, .mouvement-vue canvas { display: block; width: 100%; height: 100%; }
+.mouvement svg { position: absolute; right: 0.25rem; bottom: 0.25rem; width: 1.125rem; height: 1.125rem; fill: none; stroke: var(--encre-2); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.mouvement-vue { height: min(20rem, 48dvh); margin-inline: -0.5rem; border-radius: var(--rayon); background: var(--fond); overflow: hidden; touch-action: none; cursor: grab; }
+dialog.mouvement-grand { width: min(34rem, calc(100vw - 1.5rem)); }
+.muscles { list-style: none; display: grid; gap: 0.25rem; }
+.muscles li { position: relative; padding-left: 1.375rem; }
+.muscles li::before { content: ""; position: absolute; left: 0; top: 0.3em; width: 0.875rem; height: 0.875rem; border-radius: 50%; background: #8fbdf2; }
+.muscles .principal::before { background: var(--serie); }
+.sans-3d .mouvement, .sans-3d .voir-3d { display: none; }
+
 /* Écrans peu hauts : le bouton « Valider » reste visible au-dessus du chrono. */
 @media (max-height: 780px) and (max-width: 739px) {
   .exercice, .infos { gap: 0.5rem; }
   .exercice h1 { font-size: 1.375rem; }
+  .mouvement { width: 5.5rem; height: 5.5rem; }
   .serie { min-height: 3rem; }
   .saisie { padding-top: 0.5rem; gap: 0.5rem; }
   .reglage { grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem; }
   .rond { width: 3.25rem; height: 3.25rem; }
   .valeur input, .valeur output { font-size: 1.875rem; min-height: 2.25rem; }
   .saisie .bouton.grand { min-height: 3.25rem; }
+}
+
+/* Petits téléphones : même règle, avec encore moins de hauteur. */
+@media (max-height: 700px) and (max-width: 739px) {
+  #ecran:has(.seance-ecran) { gap: 0.5rem; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
+  .exercice, .infos { gap: 0.375rem; }
+  .exercice h1 { font-size: 1.25rem; line-height: 1.15; }
+  .exo-tete .discret { display: none; } /* « À la place de » : déjà dit par le lien « Revenir à » */
+  .derniere { font-size: 0.9375rem; line-height: 1.3; }
+  .mouvement { width: 4.25rem; height: 4.25rem; }
+  .reperes dd { font-size: 1rem; line-height: 1.3; }
+  .serie { min-height: 2.75rem; line-height: 1.25; }
+  .saisie { gap: 0.375rem; }
+  .reglage { grid-template-columns: 3rem minmax(0, 1fr) 3rem; }
+  .rond { width: 3rem; height: 3rem; }
+  .valeur { display: flex; align-items: baseline; justify-content: center; gap: 0.375rem; }
+  .valeur input, .valeur output { width: auto; min-width: 0; min-height: 0; }
+  .valeur input { width: 4.5rem; }
+  @supports (field-sizing: content) { .valeur input { field-sizing: content; width: auto; min-width: 2.75rem; } }
+  .saisie .bouton.grand { min-height: 3rem; }
 }
 
 /* ---------- Repas ---------- */
@@ -390,6 +427,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   .exercice { display: contents; }
   .infos { grid-column: 1; gap: 1rem; align-content: start; }
   .infos h1 { font-size: 2.25rem; }
+  .exo-tete { grid-template-columns: minmax(0, 1fr); }
+  .mouvement { width: 100%; height: clamp(12rem, 34vh, 24rem); }
+  .mouvement svg { right: 0.75rem; bottom: 0.75rem; width: 1.5rem; height: 1.5rem; }
+  .mouvement-vue { height: min(30rem, 50vh); }
   .reperes dd { font-size: 1.25rem; }
   .serie { min-height: 4.25rem; }
   .serie strong { font-size: 1.125rem; }

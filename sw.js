@@ -1,6 +1,6 @@
 // Mode hors ligne. À CHAQUE MISE À JOUR DU SITE : changer VERSION,
 // sinon les téléphones gardent l'ancienne version.
-const VERSION = "v3";
+const VERSION = "v4";
 
 const PREFIX = "muscle-5-semaines-";
 const CACHE = PREFIX + VERSION;
@@ -11,10 +11,15 @@ const FILES = [
   "./manifest.webmanifest",
   "./js/app.js",
   "./js/chart.js",
+  "./js/figure.js",
+  "./js/pose.js",
   "./js/rules.js",
   "./js/store.js",
+  "./data/moves.js",
   "./data/nutrition.js",
   "./data/program.js",
+  "./vendor/three.core.min.js",
+  "./vendor/three.module.min.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];

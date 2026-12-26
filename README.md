@@ -2,7 +2,7 @@
 
 Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, du lundi 28 décembre 2026 au dimanche 31 janvier 2027.
 
-HTML, CSS et JavaScript simples. Aucune dépendance, aucune étape de build, aucun serveur.
+HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seule bibliothèque, three.js pour la 3D, déjà copiée dans le dépôt.
 
 ## Mettre en ligne (GitHub Pages)
 
@@ -23,6 +23,16 @@ node --test                # tests des règles, des données et du mode hors lig
 ```
 
 Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
+
+## Mouvements en 3D
+
+Chaque exercice et chaque remplacement a son animation : en séance (toucher l'image pour l'agrandir) et dans la liste des séances (**Voir**). Les muscles principaux sont en bleu foncé, ceux qui aident en bleu clair.
+
+- Les 41 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
+- Le moteur 3D est [three.js](https://threejs.org) 0.180.0 (licence MIT), copié tel quel dans `vendor/` : rien n'est chargé depuis un autre site, et tout marche hors ligne.
+- Sans 3D sur l'appareil, l'appli marche normalement et les boutons « Voir » disparaissent.
+
+Les animations montrent le geste général. Pour les réglages d'une machine ou un doute sur la technique, demander à un coach de la salle.
 
 ## Utiliser deux appareils
 
@@ -51,6 +61,10 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 | `js/store.js` | Enregistrement, export, import |
 | `js/chart.js` | Courbe du poids en SVG |
 | `js/app.js` | Navigation et écrans |
+| `data/moves.js` | Mouvements 3D des exercices |
+| `js/pose.js` | Squelette et rythme des mouvements, fonctions pures |
+| `js/figure.js` | Mannequin 3D et affichage |
+| `vendor/` | three.js, copié sans changement |
 
 ## Choix faits quand la spec laissait un doute
 

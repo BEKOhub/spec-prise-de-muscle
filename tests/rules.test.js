@@ -2,13 +2,15 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { DEFAULT_START, WORKOUTS, exerciseName } from "../data/program.js";
+import { DEFAULT_START, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
 import { MEALS, SHOPPING, TARGETS, mealsFor, mealTotals, shoppingFor } from "../data/nutrition.js";
 import {
   addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey, nextMonday,
   performancesOf, plannedSets, programPosition, proteinOk, repsInReserve, reviewWeek, toKey, weekDates,
   weekScore, weightReview, workoutOfDay,
 } from "../js/rules.js";
+import { MOVES, MUSCLES } from "../data/moves.js";
+import { REP_SECONDS, progress, solve } from "../js/pose.js";
 import {
   defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState, STORAGE_KEY,
 } from "../js/store.js";
@@ -528,6 +530,51 @@ describe("Fusion de deux appareils", () => {
   });
 });
 
+describe("Mouvements 3D", () => {
+  const steps = Array.from({ length: 41 }, (_, i) => i / 40);
+
+  test("chaque exercice et chaque remplacement a son mouvement, avec ses muscles", () => {
+    assert.deepEqual(Object.keys(MOVES).sort(), knownExerciseIds().sort());
+    for (const [id, move] of Object.entries(MOVES)) {
+      assert.ok(move.main.length, id);
+      for (const muscle of [...move.main, ...(move.also ?? [])]) assert.ok(MUSCLES[muscle], `${id} : ${muscle}`);
+    }
+  });
+
+  test("mains et pieds atteignent leur place, et rien ne passe sous le sol", () => {
+    for (const [id, move] of Object.entries(MOVES)) {
+      for (const t of steps) {
+        const j = solve(move.pose(t));
+        for (const limb of [...j.arms, ...j.legs]) assert.ok(limb.miss < 0.012, `${id}, t = ${t} : écart de ${limb.miss}`);
+        const points = [j.pelvis.p, j.chest.p, ...j.arms.flatMap((a) => [a.elbow, a.hand]), ...j.legs.flatMap((l) => [l.knee, l.ankle])];
+        for (const p of points) assert.ok(p.every(Number.isFinite) && p[1] > 0.04, `${id}, t = ${t} : ${p}`);
+      }
+    }
+  });
+
+  test("le geste est continu, et le matériel garde les mêmes pièces", () => {
+    for (const [id, move] of Object.entries(MOVES)) {
+      const joints = (t) => { const j = solve(move.pose(t)); return [j.chest.p, ...j.arms.flatMap((a) => [a.elbow, a.hand]), ...j.legs.flatMap((l) => [l.knee, l.ankle])]; };
+      const pieces = (t) => move.gear(solve(move.pose(t)), t).map((item) => (item.rod ? "tige" : item.ball ? "ballon" : `bloc ${item.size}`));
+      const first = pieces(0);
+      for (const t of steps.slice(1)) {
+        const [a, b] = [joints(t - 1 / 40), joints(t)];
+        a.forEach((p, i) => assert.ok(Math.hypot(...p.map((v, k) => v - b[i][k])) < 0.16, `${id} saute vers t = ${t}`));
+        assert.deepEqual(pieces(t), first, id);
+      }
+    }
+  });
+
+  test("rythme : part de 0, atteint 1, revient à 0", () => {
+    for (const lower of [false, true]) {
+      assert.equal(progress(0, lower), 0);
+      assert.equal(progress(lower ? 2 : 1.3, lower), 1);
+      assert.equal(progress(REP_SECONDS - 0.01, lower), 0);
+      assert.equal(progress(REP_SECONDS * 3, lower) < 0.001, true);
+    }
+  });
+});
+
 describe("Hors ligne", () => {
   const root = new URL("../", import.meta.url);
 
@@ -537,11 +584,12 @@ describe("Hors ligne", () => {
     for (const file of listed) assert.ok(existsSync(new URL(file, root)), `${file} n'existe pas`);
     const needed = ["index.html", "style.css", "manifest.webmanifest"];
     for (const dir of ["js", "data", "icons"]) needed.push(...readdirSync(new URL(`${dir}/`, root)).map((f) => `${dir}/${f}`));
+    needed.push(...readdirSync(new URL("vendor/", root)).filter((f) => f.endsWith(".js")).map((f) => `vendor/${f}`));
     assert.deepEqual(listed.sort(), needed.sort());
   });
 
   test("aucun chemin absolu ni adresse externe dans les fichiers servis", () => {
-    for (const file of ["index.html", "style.css", "manifest.webmanifest", "sw.js", "js/app.js", "js/chart.js", "js/store.js"]) {
+    for (const file of ["index.html", "style.css", "manifest.webmanifest", "sw.js", "js/app.js", "js/chart.js", "js/figure.js", "js/pose.js", "js/store.js", "data/moves.js"]) {
       const text = readFileSync(new URL(file, root), "utf8").replaceAll("http://www.w3.org/2000/svg", "");
       assert.doesNotMatch(text, /https?:\/\/|(?:src|href)="\/|from "\/|url\(\//, file);
     }
