@@ -2,7 +2,7 @@
 
 import { DEFAULT_START } from "../data/program.js";
 import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
-import { isDateKey, nextMonday } from "./rules.js";
+import { isDateKey, nextMonday, programPosition } from "./rules.js";
 
 // Clé préfixée : tous les sites d'un même compte github.io partagent le même localStorage.
 export const STORAGE_KEY = "muscle-5-semaines";
@@ -127,6 +127,124 @@ export function normalizeState(raw) {
   }
   if (state.sessions.some((s) => !s.completed)) state.active = cleanActive(raw.active);
   return state;
+}
+
+/* ---------- Fusion de deux appareils ---------- */
+
+const PROFILE_KEYS = ["age", "heightCm", "startWeightKg", "startDate", "health"];
+const TICKS = ["creatine", "water", "sleepOk"];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const setCount = (session) => session.exercises.reduce((total, entry) => total + entry.sets.length, 0);
+const isBlankDay = (day) => same(day, emptyDay());
+
+export const isBlank = (state) => same(normalizeState(state), defaultState());
+
+// Repère une séance par date, séance et rang (au cas où la même serait notée deux fois le même jour).
+function sessionMap(sessions) {
+  const map = new Map();
+  for (const session of sessions) {
+    let rank = 0;
+    while (map.has(`${session.date} ${session.workoutId} ${rank}`)) rank += 1;
+    map.set(`${session.date} ${session.workoutId} ${rank}`, session);
+  }
+  return map;
+}
+
+/**
+ * Réunit les données de cet appareil et celles d'un fichier exporté par l'autre.
+ * - Une case cochée d'un côté reste cochée.
+ * - La même séance des deux côtés : on garde celle qui a le plus de séries.
+ * - Deux valeurs différentes pour la même chose : c'est un conflit, tranché par `prefer`.
+ * - La liste de courses n'est pas fusionnée : chaque appareil garde la sienne.
+ * @param prefer "here" ou "file"
+ * @returns {{ state: object, conflicts: object[], changed: { days: number, sessions: number } }}
+ */
+export function mergeStates(local, imported, prefer = "here") {
+  const here = normalizeState(local);
+  const file = normalizeState(imported);
+  const state = defaultState();
+  const conflicts = [];
+  const choose = (conflict) => {
+    conflicts.push(conflict);
+    return conflict[prefer];
+  };
+  // Une valeur absente d'un côté se prend de l'autre ; sinon, conflit si elles diffèrent.
+  const join = (a, b, about) => (b === null || a === b ? a : a === null ? b : choose({ ...about, here: a, file: b }));
+
+  // Profil : celui qui a été confirmé l'emporte sur les valeurs par défaut.
+  const trusted = here.profile.confirmed === file.profile.confirmed ? null : here.profile.confirmed ? here : file;
+  for (const key of PROFILE_KEYS) {
+    state.profile[key] = trusted ? trusted.profile[key] : join(here.profile[key], file.profile[key], { type: "profil", key });
+  }
+  state.profile.confirmed = here.profile.confirmed || file.profile.confirmed;
+
+  const changed = { days: 0, sessions: 0 };
+  for (const date of [...new Set([...Object.keys(here.days), ...Object.keys(file.days)])].sort()) {
+    const a = here.days[date] ?? emptyDay();
+    const b = file.days[date] ?? emptyDay();
+    const day = emptyDay();
+    day.weightKg = join(a.weightKg, b.weightKg, { type: "poids", date });
+    for (const id of MEAL_IDS) day.meals[id] = a.meals[id] || b.meals[id];
+    for (const key of TICKS) day[key] = a[key] || b[key];
+    state.days[date] = day;
+    if (!same(day, a) && !isBlankDay(day)) changed.days += 1;
+  }
+
+  const [mine, theirs] = [sessionMap(here.sessions), sessionMap(file.sessions)];
+  for (const [key, session] of theirs) {
+    const own = mine.get(key);
+    let kept = own ?? session;
+    if (!own && !session.completed && setCount(session) === 0) continue; // séance ouverte puis laissée vide
+    if (own && !same(own, session)) {
+      const more = setCount(session) - setCount(own);
+      if (more !== 0) kept = more > 0 ? session : own;
+      else if (same(own.exercises, session.exercises)) kept = own.completed ? own : session;
+      else {
+        kept = choose({ type: "seance", date: session.date, workoutId: session.workoutId, here: own, file: session });
+        if (own.completed || session.completed) kept = { ...kept, completed: true };
+      }
+    }
+    if (kept !== own) changed.sessions += 1;
+    mine.set(key, kept);
+  }
+  state.sessions = [...mine.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+  // La séance en cours sur cet appareil reste au même endroit, sauf si le fichier en a une version plus avancée.
+  const open = state.sessions.findLast((session) => !session.completed);
+  if (open) state.active = here.sessions.includes(open) && here.sessions.findLast((s) => !s.completed) === open ? here.active : newActive();
+
+  // Mensurations : une ligne par semaine du programme.
+  const { startDate } = state.profile;
+  const period = (date) => (date < startDate ? date : programPosition(startDate, date).week);
+  state.measurements = here.measurements.map((m) => ({ ...m }));
+  for (const entry of file.measurements) {
+    const own = state.measurements.find((m) => period(m.date) === period(entry.date));
+    if (!own) state.measurements.push({ ...entry });
+    else {
+      for (const key of MEASURES) own[key] = join(own[key], entry[key], { type: "mesure", key, week: period(entry.date) });
+      if (entry.date < own.date) own.date = entry.date;
+    }
+  }
+  state.measurements.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Calories : le même changement validé des deux côtés ne compte qu'une fois.
+  const extra = (s) => s.kcalAdjustment - s.adjustments.reduce((total, a) => total + a.delta, 0);
+  const byWeek = new Map(here.adjustments.map((a) => [a.week, a]));
+  for (const item of file.adjustments) {
+    const own = byWeek.get(item.week);
+    if (!own) byWeek.set(item.week, item);
+    else byWeek.set(item.week, { ...own, delta: join(own.delta, item.delta, { type: "calories", week: item.week }) });
+  }
+  state.kcalAdjustment = extra(here) || extra(file);
+  for (const item of [...byWeek.values()].sort((a, b) => a.week - b.week)) {
+    const total = state.kcalAdjustment + item.delta;
+    if (total > KCAL_LIMITS.max || total < KCAL_LIMITS.min) continue;
+    state.kcalAdjustment = total;
+    state.adjustments.push(item);
+  }
+
+  state.shopping = here.shopping;
+  return { state, conflicts, changed };
 }
 
 /* ---------- Stockage ---------- */

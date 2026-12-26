@@ -339,7 +339,12 @@ tbody th { font-weight: 600; }
 dialog { width: min(22.5rem, calc(100vw - 2rem)); border: 0; border-radius: 1.125rem; padding: 1.25rem; background: var(--surface); color: var(--encre); }
 dialog[open] { display: grid; gap: 0.75rem; }
 dialog h2 { font-size: 1.25rem; }
-dialog .duo { margin-top: 0.5rem; }
+dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+dialog .duo, .pile { margin-top: 0.5rem; }
+.pile { display: grid; gap: 0.5rem; }
+.conflits { list-style: none; display: grid; }
+.conflits li { display: grid; gap: 0.125rem; padding: 0.625rem 0; border-top: 1px solid var(--trait); }
+.conflits span { color: var(--encre-2); font-size: 0.9375rem; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

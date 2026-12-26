@@ -7,7 +7,9 @@ import {
   nextMonday, performancesOf, plannedSets, programPosition, repsInReserve, reviewWeek, sessionsOfWeek, slotEntries, slotSetCount,
   toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
 } from "./rules.js";
-import { LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, loadState, newActive, saveState } from "./store.js";
+import {
+  LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState,
+} from "./store.js";
 import { fr, longDate, shortDate, svg, weekLabel, weightChart } from "./chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -82,19 +84,26 @@ function toast(text) {
   toastTimer = setTimeout(() => $("annonce").classList.remove("visible"), 3500);
 }
 
-function ask({ title, text, ok, danger = false }) {
+// Boîte de dialogue : renvoie la valeur du bouton touché, ou null si elle est fermée autrement.
+function openDialog({ title, body, buttons, layout }) {
   return new Promise((resolve) => {
-    let answer = false;
-    const close = (value) => () => { answer = value; dialog.close(); };
+    let answer = null;
     const dialog = h("dialog", { "aria-labelledby": "question" },
       h("h2", { id: "question" }, title),
-      text && h("p", {}, text),
-      h("div", { class: "duo" },
-        h("button", { class: "bouton secondaire", onclick: close(false) }, "Annuler"),
-        h("button", { class: `bouton ${danger ? "danger" : ""}`, onclick: close(true) }, ok)));
+      body,
+      h("div", { class: layout }, buttons.map(({ label, value, kind = "", id }) => h("button", {
+        class: `bouton ${kind}`, id, onclick: () => { answer = value; dialog.close(); },
+      }, label))));
     dialog.addEventListener("close", () => { dialog.remove(); resolve(answer); });
     document.body.append(dialog);
     dialog.showModal();
+  });
+}
+
+function ask({ title, text, ok, danger = false }) {
+  return openDialog({
+    title, body: text && h("p", {}, text), layout: "duo",
+    buttons: [{ label: "Annuler", value: false, kind: "secondaire" }, { label: ok, value: true, kind: danger ? "danger" : "" }],
   });
 }
 
@@ -993,11 +1002,87 @@ async function importData(event) {
     toast(error.message);
     return;
   }
-  const count = Object.keys(imported.days).length;
-  const text = `Le fichier contient ${plural(count, "jour")} et ${plural(imported.sessions.length, "séance")}. Il remplace tout ce qui est sur cet appareil.`;
-  if (!await ask({ title: "Importer ce fichier ?", text, ok: "Importer" })) return;
+  const content = `Le fichier contient ${plural(Object.keys(imported.days).length, "jour")} et ${plural(imported.sessions.length, "séance")}.`;
+  if (isBlank(state)) {
+    if (!await ask({ title: "Importer ce fichier ?", text: content, ok: "Importer" })) return;
+    replaceWith(imported);
+    return;
+  }
+  const choice = await openDialog({
+    title: "Importer ce fichier ?", layout: "pile",
+    body: [
+      h("p", {}, content),
+      h("p", {}, h("strong", {}, "Fusionner"), " garde ce qui est noté sur tes deux appareils."),
+      h("p", {}, h("strong", {}, "Tout remplacer"), " efface ce qui est sur cet appareil, puis met le fichier à la place."),
+    ],
+    buttons: [
+      { label: "Fusionner", value: "fusion", id: "fusionner" },
+      { label: "Tout remplacer", value: "remplacer", kind: "secondaire", id: "remplacer-tout" },
+      { label: "Annuler", value: null, kind: "lien" },
+    ],
+  });
+  if (choice === "remplacer") replaceWith(imported);
+  if (choice === "fusion") await mergeWith(imported);
+}
+
+function replaceWith(imported) {
   update(() => { state = imported; });
   toast("Données importées.");
+}
+
+async function mergeWith(imported) {
+  let merged = mergeStates(state, imported);
+  if (merged.conflicts.length) {
+    const prefer = await askConflicts(merged.conflicts);
+    if (!prefer) return;
+    merged = mergeStates(state, imported, prefer);
+  }
+  update(() => { state = merged.state; });
+  const { sessions, days } = merged.changed;
+  const parts = [sessions && plural(sessions, "séance"), days && plural(days, "jour")].filter(Boolean);
+  toast(parts.length ? `Fusion faite : ${parts.join(" et ")} mis à jour.` : "Fusion faite.");
+}
+
+const PROFILE_NAMES = {
+  age: ["Âge", (v) => `${fr(v)} ans`], heightCm: ["Taille", (v) => `${fr(v)} cm`], startWeightKg: ["Poids de départ", (v) => `${fr(v)} kg`],
+  startDate: ["Date de début", (v) => longDate(v)], health: ["Allergie, blessure ou problème de santé", (v) => (v === "oui" ? "oui" : "aucun")],
+};
+
+// Titre et texte lisible des deux valeurs d'un conflit.
+function describeConflict(conflict) {
+  const { type, key, date, week, here, file } = conflict;
+  if (type === "profil") return [PROFILE_NAMES[key][0], PROFILE_NAMES[key][1](here), PROFILE_NAMES[key][1](file)];
+  if (type === "poids") return [`Poids du ${longDate(date)}`, `${fr(here, 2)} kg`, `${fr(file, 2)} kg`];
+  if (type === "mesure") return [`${MEASURE_NAMES[key]}, semaine ${week}`, `${fr(here, 2)} cm`, `${fr(file, 2)} cm`];
+  if (type === "calories") return [`Calories, bilan de la semaine ${week}`, signed(here, "kcal", 0), signed(file, "kcal", 0)];
+  // Séance : on montre le premier exercice noté différemment.
+  const text = (session, id) => {
+    const sets = session.exercises.filter((entry) => entry.id === id).flatMap((entry) => entry.sets);
+    return sets.length ? setsText(sets) : "pas noté";
+  };
+  const ids = [...here.exercises, ...file.exercises].map((entry) => entry.id);
+  const id = ids.find((i) => text(here, i) !== text(file, i)) ?? ids[0];
+  return [`${workoutById(conflict.workoutId)?.name ?? "Séance"} du ${longDate(date)}, ${exerciseName(id)}`, text(here, id), text(file, id)];
+}
+
+function askConflicts(conflicts) {
+  const shown = conflicts.slice(0, 6);
+  return openDialog({
+    title: conflicts.length > 1 ? `${conflicts.length} valeurs différentes` : "Une valeur différente", layout: "pile",
+    body: [
+      h("p", {}, "Tes deux appareils ne disent pas la même chose. Lequel garder ? Le reste est fusionné dans tous les cas."),
+      h("ul", { class: "conflits" }, shown.map((conflict) => {
+        const [name, here, file] = describeConflict(conflict);
+        return h("li", {}, h("strong", {}, name), h("span", {}, `Cet appareil : ${here}`), h("span", {}, `Le fichier : ${file}`));
+      })),
+      conflicts.length > shown.length && h("p", { class: "discret" }, `Et ${conflicts.length - shown.length} de plus.`),
+    ],
+    buttons: [
+      { label: "Garder le fichier", value: "file", id: "garder-fichier" },
+      { label: "Garder cet appareil", value: "here", id: "garder-ici" },
+      { label: "Annuler", value: null, kind: "lien" },
+    ],
+  });
 }
 
 async function eraseAll() {
@@ -1041,6 +1126,11 @@ function viewSettings() {
           h("button", { class: "bouton", id: "exporter", onclick: exportData }, "Exporter mes données"),
           h("label", { class: "bouton secondaire fichier" }, "Importer un fichier",
             h("input", { type: "file", id: "importer", accept: ".json,application/json", onchange: importData })),
+          fold("deux-appareils", "Utiliser deux appareils", h("ol", { class: "texte" },
+            h("li", {}, "Sur le premier appareil, touche Exporter mes données et envoie le fichier à l'autre (AirDrop, par exemple)."),
+            h("li", {}, "Sur le deuxième, touche Importer un fichier, puis Fusionner."),
+            h("li", {}, "Fais pareil dans l'autre sens : les deux ont alors les mêmes données."),
+            h("li", {}, "Une case décochée par erreur sur un seul appareil peut revenir. La liste de courses reste propre à chacun."))),
           h("button", { class: "bouton danger-lien", id: "effacer", onclick: eraseAll }, "Tout effacer")),
       ]),
   ];

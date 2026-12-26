@@ -1,6 +1,6 @@
 // Mode hors ligne. À CHAQUE MISE À JOUR DU SITE : changer VERSION,
 // sinon les téléphones gardent l'ancienne version.
-const VERSION = "v2";
+const VERSION = "v3";
 
 const PREFIX = "muscle-5-semaines-";
 const CACHE = PREFIX + VERSION;

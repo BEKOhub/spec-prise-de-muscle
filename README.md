@@ -24,6 +24,18 @@ node --test                # tests des règles, des données et du mode hors lig
 
 Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
 
+## Utiliser deux appareils
+
+Chaque appareil a ses propres données. Pour les réunir : **Progrès → Réglages → Exporter** sur le premier, envoyer le fichier au second, puis **Importer → Fusionner**. Refaire dans l'autre sens pour que les deux soient identiques.
+
+- Séances, repas, cases, pesées, mensurations et ajustements de calories des deux côtés sont gardés.
+- La même séance notée des deux côtés : l'appli garde celle qui a le plus de séries.
+- Deux valeurs différentes pour la même chose (poids du même jour, par exemple) : l'appli les montre et demande laquelle garder.
+- Une case cochée d'un côté reste cochée. Une case décochée après une fusion peut donc revenir si l'autre appareil l'a encore.
+- La liste de courses n'est pas fusionnée.
+
+« Tout remplacer » sert à restaurer une sauvegarde.
+
 ## Vie privée
 
 Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer les données du navigateur efface le suivi : exporter chaque dimanche (Progrès → Réglages). Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.

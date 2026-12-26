@@ -9,7 +9,9 @@ import {
   performancesOf, plannedSets, programPosition, proteinOk, repsInReserve, reviewWeek, toKey, weekDates,
   weekScore, weightReview, workoutOfDay,
 } from "../js/rules.js";
-import { defaultState, emptyDay, exportText, importText, loadState, saveState, STORAGE_KEY } from "../js/store.js";
+import {
+  defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState, STORAGE_KEY,
+} from "../js/store.js";
 
 const START = DEFAULT_START;
 const ALL_MEALS = { matin: true, midi: true, collation: true, soir: true, nuit: true };
@@ -391,6 +393,138 @@ describe("Données", () => {
     const storage = memory({ [STORAGE_KEY]: "{abîmé" });
     assert.equal(loadState(storage).problem, "illisible");
     assert.equal(storage.data[`${STORAGE_KEY}-illisible`], "{abîmé");
+  });
+});
+
+describe("Fusion de deux appareils", () => {
+  const session = (date, workoutId, exercises, completed = true) => ({ date, workoutId, completed, exercises });
+  const bench4 = (...reps) => [{ id: "dc-halteres", sets: sets(20, ...reps) }];
+  const device = (change) => {
+    const state = defaultState();
+    state.profile.confirmed = true;
+    change(state);
+    return state;
+  };
+  const dayWith = (change) => { const day = emptyDay(); change(day); return day; };
+  const content = ({ shopping, active, ...rest }) => rest;
+
+  const phone = () => device((s) => {
+    s.days["2027-01-04"] = dayWith((d) => { d.weightKg = 72.8; d.meals.midi = true; d.creatine = true; });
+    s.days["2027-01-05"] = dayWith((d) => { d.sleepOk = true; });
+    s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 8)), session("2027-01-05", "bas-a", [{ id: "leg-curl", sets: sets(30, 12) }])];
+    s.measurements = [{ date: "2027-01-11", armCm: 34, chestCm: null, waistCm: null, thighCm: null }];
+  });
+  const tablet = () => device((s) => {
+    s.days["2027-01-04"] = dayWith((d) => { d.meals.soir = true; d.meals.nuit = true; d.water = true; });
+    s.days["2027-01-06"] = dayWith((d) => { d.weightKg = 73; });
+    s.sessions = [session("2026-12-28", "haut-a", bench4(8, 8, 8))];
+    s.measurements = [{ date: "2027-01-12", armCm: null, chestCm: null, waistCm: 80, thighCm: null }];
+  });
+
+  test("séances du téléphone et repas de l'iPad : tout est gardé", () => {
+    const { state, conflicts, changed } = mergeStates(tablet(), phone());
+    assert.deepEqual(conflicts, []);
+    assert.deepEqual(changed, { days: 2, sessions: 2 });
+    assert.deepEqual(state.sessions.map((s) => `${s.date} ${s.workoutId}`), ["2026-12-28 haut-a", "2027-01-04 haut-a", "2027-01-05 bas-a"]);
+    assert.deepEqual(state.days["2027-01-04"], {
+      weightKg: 72.8, meals: { matin: false, midi: true, collation: false, soir: true, nuit: true }, creatine: true, water: true, sleepOk: false,
+    });
+    assert.equal(state.days["2027-01-05"].sleepOk, true);
+    assert.equal(state.days["2027-01-06"].weightKg, 73);
+    assert.deepEqual(state.measurements, [{ date: "2027-01-11", armCm: 34, chestCm: null, waistCm: 80, thighCm: null }]);
+  });
+
+  test("dans un sens puis dans l'autre : les deux appareils ont les mêmes données", () => {
+    const onTablet = mergeStates(tablet(), importText(exportText(phone()))).state;
+    const onPhone = mergeStates(phone(), importText(exportText(onTablet))).state;
+    assert.deepEqual(content(onPhone), content(onTablet));
+    assert.deepEqual(mergeStates(phone(), tablet()).state.days, onTablet.days, "l'ordre ne change rien");
+  });
+
+  test("refaire la même fusion ne change rien et ne double rien", () => {
+    const once = mergeStates(tablet(), phone()).state;
+    const twice = mergeStates(once, phone());
+    assert.deepEqual(twice.state, once);
+    assert.deepEqual(twice.changed, { days: 0, sessions: 0 });
+    assert.deepEqual(mergeStates(phone(), phone()).state, phone());
+  });
+
+  test("les données de départ ne sont pas modifiées", () => {
+    const [a, b] = [tablet(), phone()];
+    mergeStates(a, b, "file");
+    assert.deepEqual([a, b], [tablet(), phone()]);
+  });
+
+  test("deux poids différents le même jour : conflit, puis le choix est appliqué", () => {
+    const other = device((s) => { s.days["2027-01-04"] = dayWith((d) => { d.weightKg = 72.6; }); });
+    const { state, conflicts } = mergeStates(phone(), other);
+    assert.deepEqual(conflicts, [{ type: "poids", date: "2027-01-04", here: 72.8, file: 72.6 }]);
+    assert.equal(state.days["2027-01-04"].weightKg, 72.8);
+    const chosen = mergeStates(phone(), other, "file").state;
+    assert.equal(chosen.days["2027-01-04"].weightKg, 72.6);
+    assert.equal(chosen.days["2027-01-04"].meals.midi, true, "le reste du jour est quand même fusionné");
+  });
+
+  test("la même séance des deux côtés : la plus complète gagne, dans les deux sens", () => {
+    const short = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9), false)]; s.active = newActive(); });
+    const full = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 8))]; });
+    for (const { state, conflicts } of [mergeStates(short, full), mergeStates(full, short)]) {
+      assert.deepEqual(state.sessions, full.sessions);
+      assert.deepEqual(conflicts, []);
+      assert.equal(state.active, null);
+    }
+    const other = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 7))]; });
+    assert.equal(mergeStates(full, other).conflicts[0].type, "seance");
+    assert.deepEqual(mergeStates(full, other, "file").state.sessions, other.sessions);
+  });
+
+  test("une séance en cours sur cet appareil n'est pas dérangée", () => {
+    const busy = device((s) => {
+      s.sessions = [session("2027-01-07", "haut-b", [{ id: "dev-incline-halteres", sets: sets(18, 10) }], false)];
+      s.active = { slot: 2, draft: { kg: 40, reps: 12 }, edit: null, restEndsAt: 1799000000000, restSec: 90 };
+    });
+    const { state } = mergeStates(busy, phone());
+    assert.deepEqual(state.active, busy.active);
+    assert.equal(state.sessions.at(-1).completed, false);
+    assert.equal(state.sessions.length, 3);
+  });
+
+  test("une séance ouverte mais vide dans le fichier n'est pas ajoutée", () => {
+    const opened = device((s) => { s.sessions = [session("2027-01-07", "haut-b", [], false)]; s.active = newActive(); });
+    const { state } = mergeStates(phone(), opened);
+    assert.deepEqual(state.sessions, phone().sessions);
+    assert.equal(state.active, null);
+  });
+
+  test("le même ajustement de calories ne compte qu'une fois, dans les limites", () => {
+    const adjusted = (...weeks) => device((s) => {
+      s.adjustments = weeks.map((week) => ({ week, date: "2027-01-17", delta: 150 }));
+      s.kcalAdjustment = weeks.length * 150;
+    });
+    assert.equal(mergeStates(adjusted(3), adjusted(3)).state.kcalAdjustment, 150);
+    assert.equal(mergeStates(adjusted(3), adjusted(4)).state.kcalAdjustment, 300);
+    const capped = mergeStates(adjusted(3, 4), adjusted(3, 5)).state;
+    assert.equal(capped.kcalAdjustment, 300);
+    assert.deepEqual(capped.adjustments.map((a) => a.week), [3, 4]);
+    assert.equal(mergeStates(defaultState(), adjusted(3)).state.kcalAdjustment, 150);
+  });
+
+  test("profil : celui qui est confirmé l'emporte ; sinon, conflit", () => {
+    const aged = device((s) => { s.profile.age = 27; });
+    assert.equal(mergeStates(defaultState(), aged).state.profile.age, 27);
+    assert.equal(mergeStates(aged, defaultState()).state.profile.age, 27);
+    assert.deepEqual(mergeStates(defaultState(), aged).conflicts, []);
+    assert.deepEqual(mergeStates(device(() => {}), aged).conflicts, [{ type: "profil", key: "age", here: 30, file: 27 }]);
+  });
+
+  test("la liste de courses reste propre à chaque appareil", () => {
+    const [a, b] = [device((s) => { s.shopping = { poulet: true }; }), device((s) => { s.shopping = { lait: true }; })];
+    assert.deepEqual(mergeStates(a, b).state.shopping, { poulet: true });
+  });
+
+  test("appareil neuf reconnu", () => {
+    assert.equal(isBlank(defaultState()), true);
+    assert.equal(isBlank(phone()), false);
   });
 });
 
