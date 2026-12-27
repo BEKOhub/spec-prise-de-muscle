@@ -80,34 +80,35 @@ describe("Séance du jour", () => {
       sessions: done.map(([date, workoutId]) => ({ date, workoutId, completed: true, exercises: [] })),
     });
 
-  test("semaine type", () => {
-    assert.equal(on("2026-12-28").workout.name, "Haut A");
-    const mon = ["2026-12-28", "haut-a"], tue = ["2026-12-29", "bas-a"], thu = ["2026-12-31", "haut-b"];
-    assert.equal(on("2026-12-29", [mon]).workout.name, "Bas A");
-    assert.equal(on("2026-12-30", [mon, tue]).status, "repos");
-    assert.equal(on("2026-12-31", [mon, tue]).workout.name, "Haut B");
-    assert.equal(on("2027-01-01", [mon, tue, thu]).workout.name, "Bas B");
-    assert.equal(on("2027-01-02", [mon, tue, thu, ["2027-01-01", "bas-b"]]).status, "repos");
+  const week1 = [["2026-12-28", "push-a"], ["2026-12-29", "pull-a"], ["2026-12-30", "legs"], ["2026-12-31", "push-b"], ["2027-01-01", "pull-b"]];
+
+  test("semaine type : push, pull, legs, push, pull, puis repos", () => {
+    const names = ["Push A", "Pull A", "Legs", "Push B", "Pull B"];
+    week1.forEach(([date], i) => {
+      assert.equal(on(date, week1.slice(0, i)).workout.name, names[i]);
+      assert.equal(on(date, week1.slice(0, i)).late, false);
+    });
+    assert.equal(on("2027-01-02", week1).status, "repos");
+    assert.equal(on("2027-01-03", week1).status, "repos");
   });
 
   test("une séance ratée se décale au lendemain", () => {
     const tuesday = on("2026-12-29");
-    assert.equal(tuesday.workout.name, "Haut A");
+    assert.equal(tuesday.workout.name, "Push A");
     assert.equal(tuesday.late, true);
-    assert.equal(on("2026-12-30", [["2026-12-29", "haut-a"]]).workout.name, "Bas A");
+    assert.equal(on("2026-12-30", [["2026-12-29", "push-a"]]).workout.name, "Pull A");
   });
 
-  test("1er janvier férié : Bas B se fait le samedi 2", () => {
-    const done = [["2026-12-28", "haut-a"], ["2026-12-29", "bas-a"], ["2026-12-31", "haut-b"]];
-    assert.equal(on("2027-01-02", done).workout.name, "Bas B");
+  test("1er janvier férié : Pull B se fait le samedi 2", () => {
+    assert.equal(on("2027-01-02", week1.slice(0, 4)).workout.name, "Pull B");
   });
 
   test("une séance faite aujourd'hui : on ne propose pas la suivante", () => {
-    assert.equal(on("2026-12-29", [["2026-12-29", "haut-a"]]).status, "fait");
+    assert.equal(on("2026-12-29", [["2026-12-29", "push-a"]]).status, "fait");
   });
 
   test("la nouvelle semaine repart à zéro", () => {
-    assert.equal(on("2027-01-04").workout.name, "Haut A");
+    assert.equal(on("2027-01-04").workout.name, "Push A");
     assert.equal(on("2027-01-04").late, false);
   });
 
@@ -127,14 +128,22 @@ describe("Séance du jour", () => {
 });
 
 describe("Programme", () => {
-  test("nombre d'exercices et de séries de la spec", () => {
+  test("exercices, séries, reps et repos", () => {
     const shape = WORKOUTS.map((w) => w.exercises.map((e) => `${e.sets}x${e.repMin}-${e.repMax}/${e.restSec}`).join(" "));
     assert.deepEqual(shape, [
-      "4x6-10/150 4x8-12/120 3x8-12/120 3x8-12/120 3x12-20/60 3x10-15/75 3x10-15/75",
-      "4x8-12/150 3x8-12/120 3x12-15/90 3x10-15/90 3x10-15/60 3x10-15/60",
-      "4x8-12/150 4x8-12/120 3x12-15/90 3x8-12/120 4x12-20/60 3x10-15/75 3x10-15/75",
-      "4x6-10/150 4x10-15/90 3x8-12/120 3x8-12/120 4x10-15/60 3x10-15/60",
+      "4x6-10/150 3x8-12/120 3x12-15/90 4x12-20/60 3x10-15/75",
+      "4x8-12/120 4x8-12/120 3x12-20/75 3x10-15/75 3x10-15/60",
+      "4x6-10/150 3x8-12/150 4x10-15/90 3x8-12/120 3x12-15/90 4x10-15/60",
+      "4x8-12/150 3x8-12/120 4x12-20/60 3x10-15/75 3x10-15/60",
+      "4x8-12/120 3x8-12/120 3x8-12/120 3x10-15/75 3x10-15/60",
     ]);
+  });
+
+  test("chaque groupe de muscles a assez de séries dans la semaine", () => {
+    const total = {};
+    for (const { exercises } of WORKOUTS) for (const e of exercises) for (const m of MOVES[e.id].main) total[m] = (total[m] ?? 0) + e.sets;
+    assert.ok(total.pecs >= 12 && total.dos >= 12, JSON.stringify(total));
+    for (const muscle of ["epaules", "quadriceps", "ischios", "fessiers", "mollets", "biceps", "triceps", "abdos"]) assert.ok(total[muscle] >= 6, `${muscle} : ${total[muscle]}`);
   });
 
   test("un remplacement n'est jamais déjà prévu dans la même séance", () => {
@@ -294,15 +303,15 @@ describe("4.2 Exercices", () => {
 
   test("historique : partagé entre séances, séparé pour le remplacement", () => {
     const sessions = [
-      { date: "2027-01-08", workoutId: "bas-b", completed: true, exercises: [{ id: "leg-curl", sets: sets(30, 12, 12, 11, 10) }] },
-      { date: "2027-01-05", workoutId: "bas-a", completed: true, exercises: [
-        { id: "leg-curl", sets: sets(30, 12, 11) },
-        { id: "hack-squat", replaces: "presse-cuisses", sets: sets(60, 10, 10, 10, 10) },
+      { date: "2027-01-07", workoutId: "push-b", completed: true, exercises: [{ id: "mollets-debout", replaces: "mollets-assis", sets: sets(40, 12, 12, 11) }] },
+      { date: "2027-01-06", workoutId: "legs", completed: true, exercises: [
+        { id: "mollets-debout", sets: sets(40, 12, 11) },
+        { id: "fentes-bulgares", replaces: "presse-cuisses", sets: sets(14, 10, 10, 10) },
       ] },
     ];
     const history = (id) => performancesOf(id, { sessions, workouts: WORKOUTS, startDate: START });
-    assert.deepEqual(history("leg-curl").map((p) => [p.date, p.complete]), [["2027-01-05", false], ["2027-01-08", true]]);
-    assert.equal(history("hack-squat")[0].complete, true);
+    assert.deepEqual(history("mollets-debout").map((p) => [p.date, p.complete]), [["2027-01-06", false], ["2027-01-07", true]]);
+    assert.equal(history("fentes-bulgares")[0].complete, true);
     assert.equal(history("presse-cuisses").length, 0);
   });
 });
@@ -326,8 +335,8 @@ describe("4.3 Score de la semaine", () => {
       const s = weekScore({ startDate: START, days, sessions }, 1);
       return [s.sessions.color, s.protein.color, s.sleep.color].join(" ");
     };
-    assert.equal(score(4, 6, 5), "vert vert vert");
-    assert.equal(score(3, 5, 4), "orange orange orange");
+    assert.equal(score(5, 6, 5), "vert vert vert");
+    assert.equal(score(4, 5, 4), "orange orange orange");
     assert.equal(score(3, 4, 3), "orange orange orange");
     assert.equal(score(2, 3, 2), "rouge rouge rouge");
   });
@@ -347,8 +356,8 @@ describe("Données", () => {
     state.adjustments = [{ week: 3, date: "2027-01-17", delta: 150 }];
     state.days = daysWith({ 1: 72.1, 2: 72.8, 3: 72.8 });
     state.sessions = [
-      { date: START, workoutId: "haut-a", completed: true, exercises: [{ id: "dc-halteres", sets: sets(20, 10, 9) }] },
-      { date: "2026-12-29", workoutId: "bas-a", completed: false, exercises: [{ id: "hack-squat", sets: sets(62.5, 10), replaces: "presse-cuisses" }] },
+      { date: START, workoutId: "push-a", completed: true, exercises: [{ id: "dc-halteres", sets: sets(20, 10, 9) }] },
+      { date: "2026-12-29", workoutId: "legs", completed: false, exercises: [{ id: "hack-squat", sets: sets(62.5, 10), replaces: "squat" }] },
     ];
     state.measurements = [{ date: START, armCm: 33.5, chestCm: null, waistCm: 80, thighCm: null }];
     state.shopping = { poulet: true };
@@ -380,11 +389,22 @@ describe("Données", () => {
     for (const key of ["days", "sessions", "measurements", "kcalAdjustment"]) assert.deepEqual(state[key], example[key]);
   });
 
+  test("ancien programme : une séance notée reste dans l'historique, sans bloquer l'appli", () => {
+    const old = (completed, ...reps) => ({ date: START, workoutId: "haut-a", completed, exercises: reps.length ? [{ id: "dc-halteres", sets: sets(20, ...reps) }] : [] });
+    const read = (...sessions) => importText(JSON.stringify({ version: 1, days: {}, sessions, active: { slot: 6 } }));
+    const kept = read(old(false, 10, 9), old(false));
+    assert.deepEqual(kept.sessions, [old(true, 10, 9)], "commencée : terminée d'office ; vide : retirée");
+    assert.equal(kept.active, null);
+    assert.equal(performancesOf("dc-halteres", { sessions: kept.sessions, workouts: WORKOUTS, startDate: START }).length, 1);
+    const plan = workoutOfDay({ startDate: START, today: "2026-12-29", workouts: WORKOUTS, sessions: kept.sessions });
+    assert.equal(plan.workout.name, "Push A");
+  });
+
   test("un mauvais fichier est refusé, des valeurs folles sont ignorées", () => {
     for (const text of ["", "bonjour", "[]", "{}", '{"version":2,"days":{},"sessions":[]}']) assert.throws(() => importText(text));
     const state = importText(JSON.stringify({
       version: 1, kcalAdjustment: 9000, days: { "2027-13-40": {}, "2027-01-04": { weightKg: "<b>72</b>" } },
-      sessions: [null, { date: "2027-01-04", workoutId: "haut-a", exercises: [{ id: "dc-halteres", sets: [{ kg: -5, reps: 3 }, { kg: 20, reps: 8 }] }] }],
+      sessions: [null, { date: "2027-01-04", workoutId: "push-a", exercises: [{ id: "dc-halteres", sets: [{ kg: -5, reps: 3 }, { kg: 20, reps: 8 }] }] }],
     }));
     assert.equal(state.kcalAdjustment, 0);
     assert.deepEqual(state.days, { "2027-01-04": emptyDay() });
@@ -413,13 +433,13 @@ describe("Fusion de deux appareils", () => {
   const phone = () => device((s) => {
     s.days["2027-01-04"] = dayWith((d) => { d.weightKg = 72.8; d.meals.midi = true; d.creatine = true; });
     s.days["2027-01-05"] = dayWith((d) => { d.sleepOk = true; });
-    s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 8)), session("2027-01-05", "bas-a", [{ id: "leg-curl", sets: sets(30, 12) }])];
+    s.sessions = [session("2027-01-04", "push-a", bench4(10, 9, 8, 8)), session("2027-01-05", "legs", [{ id: "leg-curl", sets: sets(30, 12) }])];
     s.measurements = [{ date: "2027-01-11", armCm: 34, chestCm: null, waistCm: null, thighCm: null }];
   });
   const tablet = () => device((s) => {
     s.days["2027-01-04"] = dayWith((d) => { d.meals.soir = true; d.meals.nuit = true; d.water = true; });
     s.days["2027-01-06"] = dayWith((d) => { d.weightKg = 73; });
-    s.sessions = [session("2026-12-28", "haut-a", bench4(8, 8, 8))];
+    s.sessions = [session("2026-12-28", "push-a", bench4(8, 8, 8))];
     s.measurements = [{ date: "2027-01-12", armCm: null, chestCm: null, waistCm: 80, thighCm: null }];
   });
 
@@ -427,7 +447,7 @@ describe("Fusion de deux appareils", () => {
     const { state, conflicts, changed } = mergeStates(tablet(), phone());
     assert.deepEqual(conflicts, []);
     assert.deepEqual(changed, { days: 2, sessions: 2 });
-    assert.deepEqual(state.sessions.map((s) => `${s.date} ${s.workoutId}`), ["2026-12-28 haut-a", "2027-01-04 haut-a", "2027-01-05 bas-a"]);
+    assert.deepEqual(state.sessions.map((s) => `${s.date} ${s.workoutId}`), ["2026-12-28 push-a", "2027-01-04 push-a", "2027-01-05 legs"]);
     assert.deepEqual(state.days["2027-01-04"], {
       weightKg: 72.8, meals: { matin: false, midi: true, collation: false, soir: true, nuit: true }, creatine: true, water: true, sleepOk: false,
     });
@@ -468,21 +488,21 @@ describe("Fusion de deux appareils", () => {
   });
 
   test("la même séance des deux côtés : la plus complète gagne, dans les deux sens", () => {
-    const short = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9), false)]; s.active = newActive(); });
-    const full = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 8))]; });
+    const short = device((s) => { s.sessions = [session("2027-01-04", "push-a", bench4(10, 9), false)]; s.active = newActive(); });
+    const full = device((s) => { s.sessions = [session("2027-01-04", "push-a", bench4(10, 9, 8, 8))]; });
     for (const { state, conflicts } of [mergeStates(short, full), mergeStates(full, short)]) {
       assert.deepEqual(state.sessions, full.sessions);
       assert.deepEqual(conflicts, []);
       assert.equal(state.active, null);
     }
-    const other = device((s) => { s.sessions = [session("2027-01-04", "haut-a", bench4(10, 9, 8, 7))]; });
+    const other = device((s) => { s.sessions = [session("2027-01-04", "push-a", bench4(10, 9, 8, 7))]; });
     assert.equal(mergeStates(full, other).conflicts[0].type, "seance");
     assert.deepEqual(mergeStates(full, other, "file").state.sessions, other.sessions);
   });
 
   test("une séance en cours sur cet appareil n'est pas dérangée", () => {
     const busy = device((s) => {
-      s.sessions = [session("2027-01-07", "haut-b", [{ id: "dev-incline-halteres", sets: sets(18, 10) }], false)];
+      s.sessions = [session("2027-01-07", "push-b", [{ id: "dev-incline-halteres", sets: sets(18, 10) }], false)];
       s.active = { slot: 2, draft: { kg: 40, reps: 12 }, edit: null, restEndsAt: 1799000000000, restSec: 90 };
     });
     const { state } = mergeStates(busy, phone());
@@ -492,7 +512,7 @@ describe("Fusion de deux appareils", () => {
   });
 
   test("une séance ouverte mais vide dans le fichier n'est pas ajoutée", () => {
-    const opened = device((s) => { s.sessions = [session("2027-01-07", "haut-b", [], false)]; s.active = newActive(); });
+    const opened = device((s) => { s.sessions = [session("2027-01-07", "push-b", [], false)]; s.active = newActive(); });
     const { state } = mergeStates(phone(), opened);
     assert.deepEqual(state.sessions, phone().sessions);
     assert.equal(state.active, null);

@@ -1,7 +1,7 @@
 // Règles de la section 4 et calculs de calendrier. Uniquement des fonctions pures :
 // aucune lecture du DOM, de l'heure ou du stockage ici.
 
-import { WEEK_COUNT, WEEKS } from "../data/program.js";
+import { WEEK_COUNT, WEEKS, WORKOUTS } from "../data/program.js";
 import { KCAL_LIMITS, KCAL_STEP } from "../data/nutrition.js";
 
 /* ---------- Dates : texte « AAAA-MM-JJ », toujours en heure locale ---------- */
@@ -208,7 +208,7 @@ export const ADVICE = {
 };
 
 // Compare deux performances sur le même nombre de séries. Sans cela, passer de 3 à 4 séries
-// (semaine 1 → 2, ou leg curl du mardi → vendredi) ressemblerait à un progrès.
+// (semaine 1 → 2, ou une séance arrêtée une série plus tôt) ressemblerait à un progrès.
 export function comparePerformances(previous, current) {
   const n = Math.min(previous.sets.length, current.sets.length);
   const sum = (sets, key) => sets.slice(0, n).reduce((total, set) => total + set[key], 0);
@@ -297,7 +297,7 @@ export function weekScore({ startDate, days, sessions }, week) {
   const protein = followedDays(days, startDate, week);
   const nights = goodNights(days, startDate, week);
   return {
-    sessions: { value: count, max: 4, color: grade(count, 4, 3) },
+    sessions: { value: count, max: WORKOUTS.length, color: grade(count, WORKOUTS.length, WORKOUTS.length - 2) },
     protein: { value: protein, max: 7, color: grade(protein, 6, 4) },
     sleep: { value: nights, max: 7, color: grade(nights, 5, 3) },
   };

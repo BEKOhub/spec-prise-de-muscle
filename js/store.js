@@ -1,6 +1,6 @@
 // Lecture, écriture, export et import. Tout reste dans le localStorage du téléphone.
 
-import { DEFAULT_START } from "../data/program.js";
+import { DEFAULT_START, WORKOUTS } from "../data/program.js";
 import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
 import { isDateKey, nextMonday, programPosition } from "./rules.js";
 
@@ -65,7 +65,10 @@ function cleanSession(session) {
     if (isId(entry.replaces)) clean.replaces = entry.replaces;
     return [clean];
   });
-  return [{ date: session.date, workoutId: session.workoutId, completed: session.completed === true, exercises }];
+  // Séance d'un ancien programme : elle reste dans l'historique, mais ne peut plus être continuée.
+  const current = WORKOUTS.some((workout) => workout.id === session.workoutId);
+  if (!current && !exercises.some((entry) => entry.sets.length)) return [];
+  return [{ date: session.date, workoutId: session.workoutId, completed: session.completed === true || !current, exercises }];
 }
 
 function cleanActive(active) {

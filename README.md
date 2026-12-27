@@ -28,7 +28,7 @@ Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
 
 Chaque exercice et chaque remplacement a son animation : en séance (toucher l'image pour l'agrandir) et dans la liste des séances (**Voir**). Les muscles principaux sont en bleu foncé, ceux qui aident en bleu clair.
 
-- Les 41 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
+- Les 42 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
 - Le moteur 3D est [three.js](https://threejs.org) 0.180.0 (licence MIT), copié tel quel dans `vendor/` : rien n'est chargé depuis un autre site, et tout marche hors ligne.
 - Sans 3D sur l'appareil, l'appli marche normalement et les boutons « Voir » disparaissent.
 
@@ -66,9 +66,17 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 | `js/figure.js` | Mannequin 3D et affichage |
 | `vendor/` | three.js, copié sans changement |
 
+## Programme
+
+Push A, Pull A, Legs, Push B, Pull B, du lundi au vendredi ; repos samedi et dimanche. Tout est dans `data/program.js`. Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui est gardée telle quelle.
+
+- 88 séries par semaine (87 avant), dont 21 le jour des jambes. Le soulevé de terre roumain est le vendredi : l'arrière des cuisses travaille donc deux fois.
+- Score des séances : vert à 5, orange à 3 ou 4, rouge de 0 à 2.
+- Une séance notée avec l'ancien programme reste dans l'historique.
+
 ## Choix faits quand la spec laissait un doute
 
-- **Comparer deux séances** : sur le même nombre de séries. Sinon, passer de 3 à 4 séries (semaine 1 → 2, ou leg curl du mardi → vendredi) compterait comme un progrès.
+- **Comparer deux séances** : sur le même nombre de séries. Sinon, passer de 3 à 4 séries (semaine 1 → 2, ou une séance arrêtée une série plus tôt) compterait comme un progrès.
 - **« Aucun progrès sur 3 séances »** : les 3 dernières séances de l'exercice, sans hausse de charge ni de reps de l'une à l'autre. Une baisse de charge conseillée par l'appli ne compte pas comme un échec.
 - **« Augmente la charge »** : seulement si toutes les séries prévues ont été faites.
 - **Repas suivis** : même définition que « protéines OK » (4 repas sur 5, dont midi et soir).

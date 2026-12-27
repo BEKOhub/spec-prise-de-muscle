@@ -344,6 +344,7 @@ function todayPoster(today, position) {
     body = [
       h("div", {},
         h("p", { class: "affiche-titre" }, workout.name),
+        h("p", {}, `${workout.focus}.`),
         h("p", {}, `${workout.duration}, ${workout.exercises.length} exercices`),
         plan.late && h("p", {}, `Prévue ${DAY_NAMES[workout.day]}, décalée à aujourd'hui.`),
         today.endsWith("-01-01") && h("p", {}, TEXTS.holiday)),
@@ -353,8 +354,8 @@ function todayPoster(today, position) {
     ];
   } else if (plan.status === "fait") {
     body = h("div", {},
-      h("p", { class: "affiche-titre" }, `${plan.workout.name} : fait ✓`),
-      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : "Les 4 séances de la semaine sont faites."));
+      h("p", { class: "affiche-titre" }, `${plan.workout?.name ?? "Séance"} : fait ✓`),
+      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : `Les ${WORKOUTS.length} séances de la semaine sont faites.`));
   } else {
     body = h("div", {},
       h("p", { class: "affiche-titre" }, "Repos"),
@@ -394,7 +395,7 @@ function welcomeCard() {
   if (state.profile.confirmed) return null;
   return h("section", { class: "carte" },
     h("h2", {}, "Vérifie ton profil"),
-    h("p", { class: "discret" }, "Programme prévu pour une salle équipée, 4 séances par semaine, niveau débutant à intermédiaire."),
+    h("p", { class: "discret" }, `Programme prévu pour une salle équipée, ${WORKOUTS.length} séances par semaine, niveau débutant à intermédiaire.`),
     profileFields("accueil"),
     healthChoice("accueil"),
     h("button", { class: "bouton", id: "confirmer", onclick: () => update((s) => { s.profile.confirmed = true; }) }, "C'est bon"));
@@ -536,7 +537,7 @@ function finalReview(today) {
       h("section", { class: "carte" },
         h("h2", {}, "Régularité"),
         h("dl", { class: "faits" },
-          h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * 4}`)),
+          h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * WORKOUTS.length}`)),
           h("div", {}, h("dt", {}, "Jours avec protéines OK"), h("dd", {}, `${total((w) => followedDays(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)),
           h("div", {}, h("dt", {}, "Nuits de 7 h ou plus"), h("dd", {}, `${total((w) => goodNights(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)))),
     ], [
@@ -586,7 +587,7 @@ function viewWorkoutList() {
       const status = session ? `Faite ✓` : isToday ? "Aujourd'hui" : DAY_NAMES[workout.day];
       return fold(`seance-${workout.id}`,
         h("span", { class: "ligne" }, h("strong", {}, workout.name), h("span", { class: "discret" }, status)),
-        h("p", { class: "discret" }, workout.duration),
+        h("p", { class: "discret" }, `${workout.focus}. ${workout.duration}.`),
         exerciseTable(workout, week),
         running && !session && h("button", {
           class: isToday ? "bouton" : "bouton secondaire", id: `lancer-${workout.id}`, onclick: () => startWorkout(workout.id),

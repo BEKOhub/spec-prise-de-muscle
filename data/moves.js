@@ -100,13 +100,6 @@ function pressMachine(plate) {
   ];
 }
 
-// Fente : pied avant à plat, pied arrière sur la pointe.
-const lunge = (t) => ({
-  hip: [mix(0.8, 0.49, t), mix(0, -0.02, t)], lean: mix(3, 7, t), arm: hanging,
-  leg: { to: [0.1, BODY.sole, 0.4], pole: [0.05, 0.3, 1] },
-  leg2: { to: onBall([0.1, 0, -0.32], mix(-42, -58, t)), pole: [0, -0.5, 1], toe: mix(-42, -58, t) },
-});
-
 const CURL_ARM = (t, x = 0.06) => ({ u: swing(mix(-3, 12, t), x), f: swing(mix(12, 142, t), x) });
 const PULLDOWN = (t, x, reach) => seated(0.48, {
   lean: mix(-2, -14, t), leg: { to: [0.17, BODY.sole, 0.4], pole: [0.1, 0.8, 1] },
@@ -202,6 +195,23 @@ export const MOVES = {
       return standing({ arm: { u: [Math.sin(a), -Math.cos(a), 0.18], f: [Math.sin(a * 0.95 - 0.12 * (1 - t)), -Math.cos(a * 0.95), 0.36] }, arm2: { rel: [0.09, -0.42, 0.08], pole: [1, 0, -0.6] } });
     },
     gear: (j, t) => [...tower({ x: -0.85, z: 0.08, height: 1.9, pulley: [-0.72, 0.18, 0.12], lift: t }), cable([-0.7, 0.18, 0.14], j.arms[0].hand), rod(add(j.arms[0].hand, Z, -0.065), add(j.arms[0].hand, Z, 0.065), 0.016, "weight")],
+  },
+  "tirage-visage": {
+    main: ["epaules", "trapezes"], also: ["biceps"], yaw: 122,
+    pose: (t) => standing({ lean: mix(-1, -5, t), arm: { rel: mix([-0.13, 0.06, 0.6], [0.17, 0.27, 0.06], t), pole: mix([1, -0.4, 0], [1, -0.1, -0.35], t) } }),
+    gear: (j, t) => {
+      const hands = middle(j);
+      const knot = add(hands, unit(add([0, 1.64, 0.68], hands, -1)), mix(0.28, 0.1, t));
+      return [...tower({ z: 0.98, height: 2.1, pulley: [0, 1.66, 0.7], lift: t }), cable([0, 1.64, 0.68], knot), ...j.arms.map((arm) => rod(knot, add(arm.hand, unit(add(knot, arm.hand, -1)), -0.05), 0.014, "weight"))];
+    },
+  },
+  "oiseau-halteres": {
+    main: ["epaules", "trapezes"], yaw: 32,
+    pose: (t) => {
+      const a = (mix(6, 82, t) * Math.PI) / 180;
+      return { hip: [0.86, -0.16], lean: 66, head: -20, leg: flat(0.11, 0), arm: { u: [Math.sin(a), -Math.cos(a), 0.04], f: [Math.sin(a * 0.9), -Math.cos(a * 0.9), 0.2] } };
+    },
+    gear: (j) => dumbbells(j, Z),
   },
   "curl-halteres": {
     main: ["biceps"], yaw: 48,
@@ -390,9 +400,6 @@ export const MOVES = {
     main: ["quadriceps", "fessiers"], also: ["ischios", "lombaires"], yaw: 52, lower: true,
     pose: (t) => ({ hip: [mix(0.9, 0.5, t), mix(-0.02, -0.24, t)], lean: mix(7, 40, t), head: mix(-2, -20, t), leg: { to: [0.18, BODY.sole, 0], pole: [0.5, 0.1, 1], yaw: 22 }, arm: { chest: [0.36, -0.04, -0.09], pole: [0.1, -1, -0.5] } }),
     gear: (j) => barbell(add(add(j.chest.p, j.chest.up, 0.0), j.chest.front, -0.13), { len: 1.9, plate: 0.21 }),
-  },
-  fentes: {
-    main: ["quadriceps", "fessiers"], also: ["ischios"], yaw: 68, lower: true, pose: lunge, gear: (j) => dumbbells(j, Z),
   },
   "fentes-marchees": {
     main: ["quadriceps", "fessiers"], also: ["ischios"], yaw: 60, walk: true,

@@ -1,4 +1,5 @@
-// Section 2 de la spec : programme d'entraînement.
+// Programme d'entraînement : Push, Pull, Legs, Push, Pull du lundi au vendredi.
+// Il remplace les 4 séances Haut / Bas de la section 2 de la spec ; le reste de cette section est inchangé.
 //
 // gear = type de matériel. Il décide du pas des boutons - et +, du libellé de la
 // charge et, en semaine 5, des reps en réserve (machines et poulies : 0 à 1).
@@ -17,48 +18,53 @@ export const GEAR = {
 
 export const WORKOUTS = [
   {
-    id: "haut-a", name: "Haut A", day: 0, duration: "65 à 75 min",
+    id: "push-a", name: "Push A", focus: "Pectoraux, épaules, triceps", day: 0, duration: "50 à 60 min",
     exercises: [
       { id: "dc-halteres", name: "Développé couché haltères", sets: 4, repMin: 6, repMax: 10, restSec: 150, gear: "haltere", swap: "Machine pectoraux", swapId: "machine-pectoraux", swapGear: "machine" },
-      { id: "tirage-vertical", name: "Tirage vertical", sets: 4, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Tractions assistées", swapId: "tractions-assistees", swapGear: "machine" },
       { id: "dev-epaules-halteres", name: "Développé épaules haltères", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "haltere", swap: "Machine épaules", swapId: "machine-epaules", swapGear: "machine" },
-      { id: "rowing-assis-poulie", name: "Rowing assis à la poulie", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Rowing haltère", swapId: "rowing-haltere", swapGear: "haltere" },
-      { id: "elevations-laterales", name: "Élévations latérales", sets: 3, repMin: 12, repMax: 20, restSec: 60, gear: "haltere", swap: "Poulie", swapId: "elevations-poulie", swapGear: "machine", swapName: "Élévations latérales (poulie)" },
-      { id: "curl-halteres", name: "Curl haltères", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Curl poulie", swapId: "curl-poulie", swapGear: "machine" },
+      { id: "ecarte-machine", name: "Écarté à la machine", sets: 3, repMin: 12, repMax: 15, restSec: 90, gear: "machine", swap: "Écarté poulie", swapId: "ecarte-poulie", swapGear: "machine" },
+      { id: "elevations-laterales", name: "Élévations latérales", sets: 4, repMin: 12, repMax: 20, restSec: 60, gear: "haltere", swap: "Poulie", swapId: "elevations-poulie", swapGear: "machine", swapName: "Élévations latérales (poulie)" },
       { id: "extension-triceps-poulie", name: "Extension triceps à la poulie", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "machine", swap: "Machine triceps", swapId: "machine-triceps", swapGear: "machine" },
     ],
   },
   {
-    id: "bas-a", name: "Bas A", day: 1, duration: "55 à 65 min",
+    id: "pull-a", name: "Pull A", focus: "Dos, arrière des épaules, biceps, abdos", day: 1, duration: "50 à 60 min",
     exercises: [
-      { id: "presse-cuisses", name: "Presse à cuisses", sets: 4, repMin: 8, repMax: 12, restSec: 150, gear: "machine", swap: "Hack squat", swapId: "hack-squat", swapGear: "machine" },
-      { id: "sdt-roumain-halteres", name: "Soulevé de terre roumain haltères", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "haltere", swap: "Extension lombaire", swapId: "extension-lombaire", swapGear: "corps" },
-      { id: "leg-extension", name: "Leg extension", sets: 3, repMin: 12, repMax: 15, restSec: 90, gear: "machine", swap: "Fentes", swapId: "fentes", swapGear: "haltere" },
-      { id: "leg-curl", name: "Leg curl", sets: 3, repMin: 10, repMax: 15, restSec: 90, gear: "machine", swap: "Leg curl au ballon", swapId: "leg-curl-ballon", swapGear: "corps" },
-      { id: "mollets-debout", name: "Mollets debout", sets: 3, repMin: 10, repMax: 15, restSec: 60, gear: "machine", swap: "Mollets à la presse", swapId: "mollets-presse", swapGear: "machine" },
+      { id: "tirage-vertical", name: "Tirage vertical", sets: 4, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Tractions assistées", swapId: "tractions-assistees", swapGear: "machine" },
+      { id: "rowing-assis-poulie", name: "Rowing assis à la poulie", sets: 4, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Rowing haltère", swapId: "rowing-haltere", swapGear: "haltere" },
+      { id: "tirage-visage", name: "Tirage visage à la poulie", sets: 3, repMin: 12, repMax: 20, restSec: 75, gear: "machine", swap: "Oiseau haltères", swapId: "oiseau-halteres", swapGear: "haltere" },
+      { id: "curl-halteres", name: "Curl haltères", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Curl poulie", swapId: "curl-poulie", swapGear: "machine" },
       { id: "crunch-poulie", name: "Crunch à la poulie", sets: 3, repMin: 10, repMax: 15, restSec: 60, gear: "machine", swap: "Relevé de genoux", swapId: "releve-genoux", swapGear: "corps" },
     ],
   },
   {
-    id: "haut-b", name: "Haut B", day: 3, duration: "65 à 75 min",
+    id: "legs", name: "Legs", focus: "Cuisses, fessiers, mollets", day: 2, duration: "65 à 75 min",
     exercises: [
-      { id: "dev-incline-halteres", name: "Développé incliné haltères", sets: 4, repMin: 8, repMax: 12, restSec: 150, gear: "haltere", swap: "Machine inclinée", swapId: "machine-inclinee", swapGear: "machine" },
-      { id: "rowing-poitrine-appuyee", name: "Rowing poitrine appuyée", sets: 4, repMin: 8, repMax: 12, restSec: 120, gear: "libre", swap: "Rowing assis poulie", swapId: "rowing-assis-poulie", swapGear: "machine" },
-      { id: "ecarte-machine", name: "Écarté à la machine", sets: 3, repMin: 12, repMax: 15, restSec: 90, gear: "machine", swap: "Écarté poulie", swapId: "ecarte-poulie", swapGear: "machine" },
-      { id: "tirage-prise-neutre", name: "Tirage vertical prise neutre", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Tractions assistées", swapId: "tractions-assistees", swapGear: "machine" },
-      { id: "elevations-laterales", name: "Élévations latérales", sets: 4, repMin: 12, repMax: 20, restSec: 60, gear: "haltere", swap: "Poulie", swapId: "elevations-poulie", swapGear: "machine", swapName: "Élévations latérales (poulie)" },
-      { id: "curl-marteau", name: "Curl marteau", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Curl pupitre", swapId: "curl-pupitre", swapGear: "libre" },
-      { id: "extension-triceps-tete", name: "Extension triceps au-dessus de la tête", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Extension poulie", swapId: "extension-triceps-poulie", swapGear: "machine" },
+      { id: "squat", name: "Squat (barre, guidé ou goblet)", sets: 4, repMin: 6, repMax: 10, restSec: 150, gear: "libre", swap: "Hack squat", swapId: "hack-squat", swapGear: "machine" },
+      { id: "presse-cuisses", name: "Presse à cuisses", sets: 3, repMin: 8, repMax: 12, restSec: 150, gear: "machine", swap: "Fentes bulgares (par jambe)", swapId: "fentes-bulgares", swapGear: "haltere" },
+      { id: "leg-curl", name: "Leg curl", sets: 4, repMin: 10, repMax: 15, restSec: 90, gear: "machine", swap: "Leg curl au ballon", swapId: "leg-curl-ballon", swapGear: "corps" },
+      { id: "hip-thrust", name: "Hip thrust", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "libre", swap: "Pont fessier", swapId: "pont-fessier", swapGear: "libre" },
+      { id: "leg-extension", name: "Leg extension", sets: 3, repMin: 12, repMax: 15, restSec: 90, gear: "machine", swap: "Fentes marchées", swapId: "fentes-marchees", swapGear: "haltere" },
+      { id: "mollets-debout", name: "Mollets debout", sets: 4, repMin: 10, repMax: 15, restSec: 60, gear: "machine", swap: "Mollets à la presse", swapId: "mollets-presse", swapGear: "machine" },
     ],
   },
   {
-    id: "bas-b", name: "Bas B", day: 4, duration: "60 à 70 min",
+    id: "push-b", name: "Push B", focus: "Haut des pectoraux, épaules, triceps, mollets", day: 3, duration: "50 à 60 min",
     exercises: [
-      { id: "squat", name: "Squat (barre, guidé ou goblet)", sets: 4, repMin: 6, repMax: 10, restSec: 150, gear: "libre", swap: "Presse à cuisses", swapId: "presse-cuisses", swapGear: "machine" },
-      { id: "leg-curl", name: "Leg curl", sets: 4, repMin: 10, repMax: 15, restSec: 90, gear: "machine", swap: "Soulevé de terre roumain", swapId: "sdt-roumain-halteres", swapGear: "haltere" },
-      { id: "fentes-bulgares", name: "Fentes bulgares (par jambe)", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "haltere", swap: "Fentes marchées", swapId: "fentes-marchees", swapGear: "haltere" },
-      { id: "hip-thrust", name: "Hip thrust", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "libre", swap: "Pont fessier", swapId: "pont-fessier", swapGear: "libre" },
-      { id: "mollets-assis", name: "Mollets assis", sets: 4, repMin: 10, repMax: 15, restSec: 60, gear: "machine", swap: "Mollets debout", swapId: "mollets-debout", swapGear: "machine" },
+      { id: "dev-incline-halteres", name: "Développé incliné haltères", sets: 4, repMin: 8, repMax: 12, restSec: 150, gear: "haltere", swap: "Machine inclinée", swapId: "machine-inclinee", swapGear: "machine" },
+      { id: "machine-pectoraux", name: "Machine pectoraux", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Développé couché haltères", swapId: "dc-halteres", swapGear: "haltere" },
+      { id: "elevations-laterales", name: "Élévations latérales", sets: 4, repMin: 12, repMax: 20, restSec: 60, gear: "haltere", swap: "Poulie", swapId: "elevations-poulie", swapGear: "machine", swapName: "Élévations latérales (poulie)" },
+      { id: "extension-triceps-tete", name: "Extension triceps au-dessus de la tête", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Extension poulie", swapId: "extension-triceps-poulie", swapGear: "machine" },
+      { id: "mollets-assis", name: "Mollets assis", sets: 3, repMin: 10, repMax: 15, restSec: 60, gear: "machine", swap: "Mollets debout", swapId: "mollets-debout", swapGear: "machine" },
+    ],
+  },
+  {
+    id: "pull-b", name: "Pull B", focus: "Dos, arrière des cuisses, biceps, abdos", day: 4, duration: "50 à 60 min",
+    exercises: [
+      { id: "rowing-poitrine-appuyee", name: "Rowing poitrine appuyée", sets: 4, repMin: 8, repMax: 12, restSec: 120, gear: "libre", swap: "Rowing assis poulie", swapId: "rowing-assis-poulie", swapGear: "machine" },
+      { id: "sdt-roumain-halteres", name: "Soulevé de terre roumain haltères", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "haltere", swap: "Extension lombaire", swapId: "extension-lombaire", swapGear: "corps" },
+      { id: "tirage-prise-neutre", name: "Tirage vertical prise neutre", sets: 3, repMin: 8, repMax: 12, restSec: 120, gear: "machine", swap: "Tractions assistées", swapId: "tractions-assistees", swapGear: "machine" },
+      { id: "curl-marteau", name: "Curl marteau", sets: 3, repMin: 10, repMax: 15, restSec: 75, gear: "haltere", swap: "Curl pupitre", swapId: "curl-pupitre", swapGear: "libre" },
       { id: "releve-genoux", name: "Relevé de genoux", sets: 3, repMin: 10, repMax: 15, restSec: 60, gear: "corps", swap: "Crunch poulie", swapId: "crunch-poulie", swapGear: "machine" },
     ],
   },
