@@ -1,4 +1,4 @@
-// Programme d'entraînement : Push, Pull, Legs, Push, Pull du lundi au vendredi.
+// Programme d'entraînement : Push, Pull, Legs, Push, Pull, puis 2 jours de repos.
 // Il remplace les 4 séances Haut / Bas de la section 2 de la spec ; le reste de cette section est inchangé.
 //
 // gear = type de matériel. Il décide du pas des boutons - et +, du libellé de la
@@ -6,7 +6,8 @@
 // swapId = identifiant du remplacement. Quand le remplacement est déjà un exercice
 // du programme, l'identifiant est le même : l'historique est donc partagé.
 
-export const DEFAULT_START = "2026-12-28";
+export const DEFAULT_START = "2026-12-27"; // dimanche ; day: 0 plus bas = le jour du début
+export const FORMER_START = "2026-12-28"; // ancienne date prévue, encore enregistrée sur certains appareils
 export const WEEK_COUNT = 5;
 
 export const GEAR = {
@@ -98,7 +99,7 @@ export const TEXTS = {
   creatineWater: "La créatine fait souvent monter le poids de 0,5 à 1,5 kg au début, si tu n'en prenais pas déjà. C'est surtout de l'eau dans le muscle, pas du gras.",
 };
 
-// Cible au 31 janvier (section 1), en kg à ajouter au poids de départ de 72 kg :
+// Cible à la fin des 5 semaines (section 1), en kg à ajouter au poids de départ de 72 kg :
 // 73,5 à 74,5 kg.
 export const TARGET_GAIN = { min: 1.5, max: 2.5 };
 

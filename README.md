@@ -1,6 +1,6 @@
 # Prise de muscle, 5 semaines
 
-Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, du lundi 28 décembre 2026 au dimanche 31 janvier 2027.
+Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, du dimanche 27 décembre 2026 au samedi 30 janvier 2027.
 
 HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seule bibliothèque, three.js pour la 3D, déjà copiée dans le dépôt.
 
@@ -48,7 +48,7 @@ Chaque appareil a ses propres données. Pour les réunir : **Progrès → Régla
 
 ## Vie privée
 
-Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer les données du navigateur efface le suivi : exporter chaque dimanche (Progrès → Réglages). Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.
+Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer les données du navigateur efface le suivi : exporter chaque semaine (Progrès → Réglages). Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.
 
 ## Où sont les choses
 
@@ -68,9 +68,9 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 
 ## Programme
 
-Push A, Pull A, Legs, Push B, Pull B, du lundi au vendredi ; repos samedi et dimanche. Tout est dans `data/program.js`. Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui est gardée telle quelle.
+Push A, Pull A, Legs, Push B, Pull B, puis 2 jours de repos. Les semaines partent du jour de début (`DEFAULT_START`, ou la date choisie dans Réglages) : avec un départ le dimanche, les séances vont du dimanche au jeudi et le bilan tombe le samedi. Tout est dans `data/program.js`. Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui est gardée telle quelle.
 
-- 88 séries par semaine (87 avant), dont 21 le jour des jambes. Le soulevé de terre roumain est le vendredi : l'arrière des cuisses travaille donc deux fois.
+- 88 séries par semaine (87 avant), dont 21 le jour des jambes. Le soulevé de terre roumain est dans Pull B : l'arrière des cuisses travaille donc deux fois.
 - Score des séances : vert à 5, orange à 3 ou 4, rouge de 0 à 2.
 - Une séance notée avec l'ancien programme reste dans l'historique.
 
@@ -81,6 +81,6 @@ Push A, Pull A, Legs, Push B, Pull B, du lundi au vendredi ; repos samedi et dim
 - **« Augmente la charge »** : seulement si toutes les séries prévues ont été faites.
 - **Repas suivis** : même définition que « protéines OK » (4 repas sur 5, dont midi et soir).
 - **Trop vite deux semaines de suite** : l'écart semaine 1 → 2 ne compte pas, à cause de l'eau. Le premier -150 kcal possible arrive donc au bilan de la semaine 4.
-- **Bilan** : il porte sur la semaine en cours le dimanche, et sur la semaine précédente les autres jours.
+- **Bilan** : il porte sur la semaine en cours le dernier jour de la semaine, et sur la semaine précédente les autres jours.
 - **Macros de 40 g d'avoine** : 5 g de protéines, 24 g de glucides, 3 g de lipides (la spec ne donne que les 150 kcal).
 - **Champs ajoutés aux données** : `adjustments` (un seul changement par semaine), `active` (reprise de séance), `shopping` (courses cochées), `profile.health` et `profile.confirmed`.

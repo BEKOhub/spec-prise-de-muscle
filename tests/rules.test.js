@@ -2,10 +2,10 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { DEFAULT_START, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
+import { DEFAULT_START, FORMER_START, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
 import { MEALS, SHOPPING, TARGETS, mealsFor, mealTotals, shoppingFor } from "../data/nutrition.js";
 import {
-  addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey, nextMonday,
+  addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey,
   performancesOf, plannedSets, programPosition, proteinOk, repsInReserve, reviewWeek, toKey, weekDates,
   weekScore, weightReview, workoutOfDay,
 } from "../js/rules.js";
@@ -15,7 +15,7 @@ import {
   defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState, STORAGE_KEY,
 } from "../js/store.js";
 
-const START = DEFAULT_START;
+const START = "2026-12-28"; // un lundi : les dates des tests se lisent plus facilement
 const ALL_MEALS = { matin: true, midi: true, collation: true, soir: true, nuit: true };
 
 // Construit des journées : averages = { semaine: moyenne visée }, 3 pesées par semaine.
@@ -35,9 +35,10 @@ const perf = (kg, ...reps) => ({ date: START, sets: sets(kg, ...reps), complete:
 const bench = WORKOUTS[0].exercises[0];
 
 describe("Calendrier", () => {
-  test("le programme va du lundi 28 décembre 2026 au dimanche 31 janvier 2027", () => {
-    assert.equal(new Date(2026, 11, 28).getDay(), 1);
-    assert.equal(endDate(START), "2027-01-31");
+  test("le programme va du dimanche 27 décembre 2026 au samedi 30 janvier 2027", () => {
+    assert.equal(DEFAULT_START, "2026-12-27");
+    assert.equal(new Date(2026, 11, 27).getDay(), 0);
+    assert.equal(endDate(DEFAULT_START), "2027-01-30");
   });
 
   test("position : avant, pendant, après", () => {
@@ -57,13 +58,22 @@ describe("Calendrier", () => {
     assert.equal(isDateKey("2027-02-30"), false);
   });
 
-  test("une date de début est toujours un lundi", () => {
-    assert.equal(nextMonday("2026-12-28"), "2026-12-28");
-    assert.equal(nextMonday("2026-12-29"), "2027-01-04");
-    assert.equal(nextMonday("2027-01-03"), "2027-01-04");
+  test("départ un dimanche : 5 séances jusqu'au jeudi, repos, bilan le samedi", () => {
+    const done = [];
+    for (const [i, name] of ["Push A", "Pull A", "Legs", "Push B", "Pull B"].entries()) {
+      const today = addDays(DEFAULT_START, i);
+      const plan = workoutOfDay({ startDate: DEFAULT_START, today, workouts: WORKOUTS, sessions: done });
+      assert.equal(plan.workout.name, name);
+      assert.equal(plan.late, false);
+      done.push({ date: today, workoutId: plan.workout.id, completed: true, exercises: [] });
+    }
+    for (const today of ["2027-01-01", "2027-01-02"]) assert.equal(workoutOfDay({ startDate: DEFAULT_START, today, workouts: WORKOUTS, sessions: done }).status, "repos");
+    assert.equal(reviewWeek(DEFAULT_START, "2027-01-01"), 0);
+    assert.equal(reviewWeek(DEFAULT_START, "2027-01-02"), 1);
+    assert.equal(programPosition(DEFAULT_START, "2027-01-03").week, 2);
   });
 
-  test("le bilan porte sur la semaine en cours le dimanche, sinon sur la précédente", () => {
+  test("le bilan porte sur la semaine en cours le dernier jour, sinon sur la précédente", () => {
     assert.equal(reviewWeek(START, "2026-12-27"), 0);
     assert.equal(reviewWeek(START, "2027-01-02"), 0);
     assert.equal(reviewWeek(START, "2027-01-03"), 1);
@@ -387,6 +397,17 @@ describe("Données", () => {
     };
     const state = importText(JSON.stringify(example));
     for (const key of ["days", "sessions", "measurements", "kcalAdjustment"]) assert.deepEqual(state[key], example[key]);
+  });
+
+  test("date de début : l'ancienne date prévue suit la nouvelle, une date choisie est gardée", () => {
+    const read = (profile) => importText(JSON.stringify({ version: 1, days: {}, sessions: [], profile })).profile;
+    assert.equal(read({ startDate: FORMER_START }).startDate, DEFAULT_START);
+    assert.equal(read({}).startDate, DEFAULT_START);
+    for (const profile of [{ startDate: "2027-01-06" }, { startDate: FORMER_START, startChosen: true }]) {
+      assert.deepEqual([read(profile).startDate, read(profile).startChosen], [profile.startDate, true]);
+    }
+    const again = importText(exportText(importText(JSON.stringify({ version: 1, days: {}, sessions: [], profile: { startDate: FORMER_START, startChosen: true } }))));
+    assert.equal(again.profile.startDate, FORMER_START);
   });
 
   test("ancien programme : une séance notée reste dans l'historique, sans bloquer l'appli", () => {

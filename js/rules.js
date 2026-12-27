@@ -31,14 +31,9 @@ export function daysBetween(from, to) {
   return Math.round((parseKey(to) - parseKey(from)) / 86400000);
 }
 
-// Le programme commence un lundi : renvoie la date si c'en est un, sinon le lundi suivant.
-export function nextMonday(key) {
-  return addDays(key, (8 - parseKey(key).getDay()) % 7);
-}
-
 /* ---------- Calendrier du programme ---------- */
 
-// dayIndex : 0 = lundi … 6 = dimanche.
+// Les semaines partent du jour de début. dayIndex : 0 = premier jour … 6 = dernier jour, celui du bilan.
 export function programPosition(startDate, today) {
   const offset = daysBetween(startDate, today);
   if (offset < 0) return { phase: "avant", daysLeft: -offset, week: 0, dayIndex: -1 };
@@ -54,7 +49,7 @@ export function endDate(startDate) {
   return addDays(startDate, WEEK_COUNT * 7 - 1);
 }
 
-// Semaine dont on fait le bilan : la semaine en cours le dimanche, sinon la précédente.
+// Semaine dont on fait le bilan : la semaine en cours le dernier jour, sinon la précédente.
 // 0 = pas encore de bilan.
 export function reviewWeek(startDate, today) {
   const { phase, week, dayIndex } = programPosition(startDate, today);

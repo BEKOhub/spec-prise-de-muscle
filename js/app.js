@@ -5,7 +5,7 @@ import { MOVES, MUSCLES } from "../data/moves.js";
 import { NOTES, SUPPLEMENTS, SUPPLEMENT_NOTES, SWAPS, STEP, TARGETS, mealTotals, mealsFor, shoppingFor } from "../data/nutrition.js";
 import {
   FOLLOW_MENU, MIN_WEIGHINGS, addDays, adviceFor, comparePerformances, endDate, estimatedExpenditure, followedDays, goodNights, hasImproved,
-  nextMonday, performancesOf, plannedSets, programPosition, repsInReserve, reviewWeek, sessionsOfWeek, slotEntries, slotSetCount,
+  performancesOf, plannedSets, programPosition, repsInReserve, reviewWeek, sessionsOfWeek, slotEntries, slotSetCount,
   toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
 } from "./rules.js";
 import {
@@ -322,13 +322,14 @@ function weekPlan(week) {
     h("div", {}, h("dt", {}, "Reps en réserve"), h("dd", {}, rir)));
 }
 
-const DAY_NAMES = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+// Nom du jour, compté depuis le début du programme : 0 = premier jour de la semaine.
+const dayName = (offset) => longDate(addDays(state.profile.startDate, offset)).split(" ")[0];
 
 function todayPoster(today, position) {
   const { startDate } = state.profile;
   const running = activeSession();
   const plan = workoutOfDay({ startDate, today, sessions: state.sessions, workouts: WORKOUTS });
-  const sunday = position.dayIndex === 6;
+  const lastDay = position.dayIndex === 6;
 
   let body;
   if (running) {
@@ -346,7 +347,7 @@ function todayPoster(today, position) {
         h("p", { class: "affiche-titre" }, workout.name),
         h("p", {}, `${workout.focus}.`),
         h("p", {}, `${workout.duration}, ${workout.exercises.length} exercices`),
-        plan.late && h("p", {}, `Prévue ${DAY_NAMES[workout.day]}, décalée à aujourd'hui.`),
+        plan.late && h("p", {}, `Prévue ${dayName(workout.day)}, décalée à aujourd'hui.`),
         today.endsWith("-01-01") && h("p", {}, TEXTS.holiday)),
       h("div", {},
         weekPlan(position.week),
@@ -359,8 +360,8 @@ function todayPoster(today, position) {
   } else {
     body = h("div", {},
       h("p", { class: "affiche-titre" }, "Repos"),
-      h("p", {}, sunday ? "Bilan de la semaine : 5 min." : `${TEXTS.rest}.`),
-      plan.next && !sunday && h("p", {}, `Prochaine séance : ${plan.next.name}, ${DAY_NAMES[plan.next.day]}.`));
+      h("p", {}, lastDay ? "Bilan de la semaine : 5 min." : `${TEXTS.rest}.`),
+      plan.next && !lastDay && h("p", {}, `Prochaine séance : ${plan.next.name}, ${dayName(plan.next.day)}.`));
   }
   return h("section", { class: "affiche" },
     h("p", { class: "affiche-date" }, longDate(today)),
@@ -467,7 +468,7 @@ function todayWeight(today, position) {
 
 function exportReminder() {
   return h("section", { class: "carte" },
-    h("h2", {}, "C'est dimanche"),
+    h("h2", {}, "La semaine est finie"),
     h("p", {}, "Regarde ton bilan, puis exporte tes données : si le navigateur est effacé, ton suivi l'est aussi."),
     h("div", { class: "duo" },
       h("button", { class: "bouton", id: "voir-bilan", onclick: () => go("progres") }, "Voir le bilan"),
@@ -584,7 +585,7 @@ function viewWorkoutList() {
     h("section", { class: "groupe tuiles" }, WORKOUTS.map((workout) => {
       const session = done.find((s) => s.workoutId === workout.id);
       const isToday = plan.status === "a-faire" && plan.workout === workout;
-      const status = session ? `Faite ✓` : isToday ? "Aujourd'hui" : DAY_NAMES[workout.day];
+      const status = session ? `Faite ✓` : isToday ? "Aujourd'hui" : dayName(workout.day);
       return fold(`seance-${workout.id}`,
         h("span", { class: "ligne" }, h("strong", {}, workout.name), h("span", { class: "discret" }, status)),
         h("p", { class: "discret" }, `${workout.focus}. ${workout.duration}.`),
@@ -910,7 +911,7 @@ function weightMessage(week) {
   else if (review.average !== null) details.push(`Moyenne de la semaine ${week} : ${fr(review.average, 1, 1)} kg.`);
   if (review.code === "pas-assez") details.push(`Il faut au moins ${MIN_WEIGHINGS} pesées par semaine, le matin à jeun.`);
   if (review.code === "attente") details.push(`Le premier arrive ${longDate(addDays(startDate, 6))}. D'ici là, pèse-toi au moins ${MIN_WEIGHINGS} matins par semaine.`);
-  if (action === "attendre" && week < WEEK_COUNT) details.push("Attends une semaine. Si c'est pareil dimanche prochain, l'appli te proposera de baisser un peu.");
+  if (action === "attendre" && week < WEEK_COUNT) details.push("Attends une semaine. Si c'est pareil au prochain bilan, l'appli te proposera de baisser un peu.");
   if (action === "limite") details.push("Tu es déjà à la limite prévue : ne change plus les calories.");
 
   return h("section", { class: `carte verdict ${review.color}` },
@@ -982,7 +983,7 @@ function scoreCard(week, position) {
       h("strong", {}, `${score[key].value} / ${score[key].max}`),
       h("span", { class: "discret" }, MARKS[score[key].color][1])))),
     now && h("p", { class: score ? "discret" : "" },
-      `Semaine ${position.week} en cours : ${plural(now.sessions.value, "séance")}, ${plural(now.protein.value, "jour")} avec protéines OK, ${plural(now.sleep.value, "bonne")} ${now.sleep.value > 1 ? "nuits" : "nuit"}. Les couleurs arrivent dimanche.`),
+      `Semaine ${position.week} en cours : ${plural(now.sessions.value, "séance")}, ${plural(now.protein.value, "jour")} avec protéines OK, ${plural(now.sleep.value, "bonne")} ${now.sleep.value > 1 ? "nuits" : "nuit"}. Les couleurs arrivent ${dayName(6)}.`),
     position.phase === "avant" && h("p", {}, "Le premier score arrive à la fin de la semaine 1."),
     fold("proteines", "C'est quoi, « protéines OK » ?", h("p", {}, "Au moins 4 repas cochés sur 5, dont midi et soir.")));
 }
@@ -1188,9 +1189,8 @@ async function eraseAll() {
 function changeStart(event) {
   const chosen = event.target.value;
   if (!chosen) return render();
-  const monday = nextMonday(chosen);
-  update((s) => { s.profile.startDate = monday; });
-  toast(monday === chosen ? `Début : ${longDate(monday)}.` : `Le programme commence un lundi : début ${longDate(monday)}.`);
+  update((s) => { Object.assign(s.profile, { startDate: chosen, startChosen: true }); });
+  toast(`Début : ${longDate(chosen)}.`);
 }
 
 function viewSettings() {
@@ -1209,12 +1209,12 @@ function viewSettings() {
         h("section", { class: "carte" },
           h("h2", {}, "Date de début"),
           h("div", { class: "champ" },
-            h("label", { for: "debut" }, "Toujours un lundi"),
+            h("label", { for: "debut" }, "Premier jour du programme"),
             h("span", { class: "champ-boite" }, h("input", { id: "debut", type: "date", value: profile.startDate, onchange: changeStart }))),
           profile.startDate !== DEFAULT_START && h("p", { class: "discret" }, `Date prévue au départ : ${longDate(DEFAULT_START)}.`)),
         h("section", { class: "carte" },
           h("h2", {}, "Données"),
-          h("p", { class: "discret" }, "Tout reste sur cet appareil. Exporte chaque dimanche pour ne rien perdre."),
+          h("p", { class: "discret" }, "Tout reste sur cet appareil. Exporte chaque semaine pour ne rien perdre."),
           h("button", { class: "bouton", id: "exporter", onclick: exportData }, "Exporter mes données"),
           h("label", { class: "bouton secondaire fichier" }, "Importer un fichier",
             h("input", { type: "file", id: "importer", accept: ".json,application/json", onchange: importData })),

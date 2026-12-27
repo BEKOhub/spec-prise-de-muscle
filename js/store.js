@@ -1,8 +1,8 @@
 // Lecture, écriture, export et import. Tout reste dans le localStorage du téléphone.
 
-import { DEFAULT_START, WORKOUTS } from "../data/program.js";
+import { DEFAULT_START, FORMER_START, WORKOUTS } from "../data/program.js";
 import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
-import { isDateKey, nextMonday, programPosition } from "./rules.js";
+import { isDateKey, programPosition } from "./rules.js";
 
 // Clé préfixée : tous les sites d'un même compte github.io partagent le même localStorage.
 export const STORAGE_KEY = "muscle-5-semaines";
@@ -19,7 +19,7 @@ export const LIMITS = {
 export function defaultState() {
   return {
     version: 1,
-    profile: { heightCm: 173, startWeightKg: 72, age: 30, startDate: DEFAULT_START, health: "aucun", confirmed: false },
+    profile: { heightCm: 173, startWeightKg: 72, age: 30, startDate: DEFAULT_START, startChosen: false, health: "aucun", confirmed: false },
     kcalAdjustment: 0,
     adjustments: [], // { week, date, delta } : un seul changement validé par semaine
     days: {},
@@ -96,7 +96,10 @@ export function normalizeState(raw) {
   state.profile.heightCm = pick(profile.heightCm, LIMITS.heightCm, state.profile.heightCm);
   state.profile.startWeightKg = pick(profile.startWeightKg, LIMITS.weightKg, state.profile.startWeightKg);
   state.profile.age = pick(profile.age, LIMITS.age, state.profile.age);
-  if (isDateKey(profile.startDate)) state.profile.startDate = nextMonday(profile.startDate);
+  // Sans date choisie dans Réglages, l'appareil suit la date prévue, même si elle a changé depuis.
+  if (isDateKey(profile.startDate) && (profile.startChosen ?? profile.startDate !== FORMER_START) === true) {
+    Object.assign(state.profile, { startDate: profile.startDate, startChosen: true });
+  }
   if (profile.health === "oui") state.profile.health = "oui";
   state.profile.confirmed = profile.confirmed === true;
 
@@ -179,6 +182,7 @@ export function mergeStates(local, imported, prefer = "here") {
   for (const key of PROFILE_KEYS) {
     state.profile[key] = trusted ? trusted.profile[key] : join(here.profile[key], file.profile[key], { type: "profil", key });
   }
+  state.profile.startChosen = trusted ? trusted.profile.startChosen : here.profile.startChosen || file.profile.startChosen;
   state.profile.confirmed = here.profile.confirmed || file.profile.confirmed;
 
   const changed = { days: 0, sessions: 0 };
