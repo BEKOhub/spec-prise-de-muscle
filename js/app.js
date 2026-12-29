@@ -475,6 +475,22 @@ function exportReminder() {
       h("button", { class: "bouton secondaire", id: "rappel-export", onclick: exportData }, "Exporter")));
 }
 
+// Sur iPhone et iPad, ouvert dans Safari : comment installer l'appli, sans perdre ce qui est déjà noté.
+// navigator.standalone n'existe que là : false dans Safari, true quand l'appli est ouverte par son icône.
+function installCard() {
+  if (navigator.standalone !== false) return null;
+  const empty = isBlank(state);
+  return h("section", { class: "groupe" }, fold("installer", "Installer l'appli sur l'écran d'accueil",
+    h("p", {}, "Elle s'ouvre en plein écran, sans Safari, et marche sans réseau. Ton suivi y est aussi plus en sécurité : Safari peut effacer les données d'un site après 7 jours sans visite."),
+    h("ol", { class: "texte" },
+      !empty && h("li", {}, "Touche Exporter mes données ci-dessous, puis Enregistrer dans Fichiers. L'icône ne reprend pas ce que tu as noté dans Safari."),
+      h("li", {}, "Dans Safari, touche Partager (il est parfois dans le menu •••), puis Sur l'écran d'accueil, puis Ajouter."),
+      h("li", {}, "Ouvre l'appli par l'icône Muscle, avec du réseau la première fois."),
+      !empty && h("li", {}, "Dans l'appli : Progrès, Réglages, Importer un fichier."),
+      h("li", {}, "Ensuite, passe toujours par l'icône.")),
+    !empty && h("button", { class: "bouton", id: "export-installer", onclick: exportData }, "Exporter mes données")));
+}
+
 function viewToday() {
   const today = todayKey();
   const { startDate } = state.profile;
@@ -488,12 +504,14 @@ function viewToday() {
           h("h1", {}, position.daysLeft === 1 ? "C'est demain" : `Plus que ${position.daysLeft} jours`), barbell(0)),
         h("p", {}, `Début ${longDate(startDate)} avec la séance ${WORKOUTS[0].name}.`),
         h("p", {}, "D'ici là, fais les courses de la première semaine.")),
+      installCard(),
       columns(welcomeCard(), shoppingCard({ wide: state.profile.confirmed })),
     ];
   }
   if (position.phase === "apres") return finalReview(today);
   return [
     todayPoster(today, position),
+    installCard(),
     columns(
       [welcomeCard(), position.dayIndex === 6 && exportReminder(), todayMeals(today)],
       [todayHabits(today), todayWeight(today, position)]),

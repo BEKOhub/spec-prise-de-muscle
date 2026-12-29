@@ -9,7 +9,7 @@ HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seul
 1. Rendre le dépôt public (**Settings → General → Change visibility**) : avec un compte GitHub gratuit, Pages ne marche pas sur un dépôt privé.
 2. **Settings → Pages → Deploy from a branch**, puis `main` et `/ (root)`, et enregistrer.
 3. Attendre quelques minutes, puis ouvrir `https://<utilisateur>.github.io/spec-prise-de-muscle/` sur le téléphone.
-4. Faire « Ajouter à l'écran d'accueil », puis **toujours ouvrir l'appli par son icône**. Sur iPhone, l'icône et Safari n'ont pas les mêmes données : installer avant de commencer à noter.
+4. Installer l'appli : dans Safari, **Partager → Sur l'écran d'accueil → Ajouter**, puis **toujours l'ouvrir par son icône**. Sur iPhone, l'icône et Safari n'ont pas les mêmes données : si des choses sont déjà notées dans Safari, les exporter avant, puis les importer dans l'appli installée. Ces étapes sont aussi dans l'écran Aujourd'hui, quand l'appli est ouverte dans Safari.
 
 ## Mettre à jour
 
