@@ -6,7 +6,6 @@ final class MuscleUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .portrait
     }
 
     /// Ouvre l'appli au premier jour du programme, sans rien de noté (`fresh`), ou telle qu'elle a été laissée.

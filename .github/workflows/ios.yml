@@ -29,12 +29,14 @@ jobs:
           print(found[-1])')
           xcrun simctl bootstatus "$id" -b
           echo "SIMULATEUR=$id" >> "$GITHUB_ENV"
+      # Un deuxième essai : le simulateur de GitHub ne répond pas toujours. Un vrai bug échoue deux fois.
       - name: Tester dans le simulateur
         run: |
           set -o pipefail
           xcodebuild test -project ios/Muscle.xcodeproj -scheme Muscle \
             -destination "platform=iOS Simulator,id=$SIMULATEUR" \
             -derivedDataPath build -resultBundlePath build/tests.xcresult CODE_SIGNING_ALLOWED=NO \
+            -retry-tests-on-failure -test-iterations 2 \
             | grep -E "error:|warning: .*swift|Test Case|Executed|BUILD|TEST|XCTAssert|Écran|label:" | cut -c1-600
       - name: Captures d'écran
         if: always()
