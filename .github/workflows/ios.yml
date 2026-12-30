@@ -55,7 +55,7 @@ jobs:
           PY
 
   testflight:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ios-app'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -64,6 +64,15 @@ jobs:
       ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Vérifier les secrets
+        env:
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for paire in "APPLE_TEAM_ID:$TEAM_ID" "ASC_KEY_ID:$KEY_ID" "ASC_ISSUER_ID:$ISSUER_ID" "ASC_KEY_P8:$KEY"; do
+            if [ -z "${paire#*:}" ]; then echo "::error::Secret manquant : ${paire%%:*} (voir README, Appli iOS)"; manque=1; fi
+          done
+          case "$KEY" in ""|*"BEGIN PRIVATE KEY"*) ;; *) echo "::error::ASC_KEY_P8 doit contenir tout le fichier .p8, avec la ligne BEGIN PRIVATE KEY"; manque=1 ;; esac
+          exit ${manque:-0}
       # Archive sans signature : c'est l'export qui signe, avec le certificat géré par Apple.
       # Signer ici créerait un nouveau certificat de développement à chaque envoi.
       - name: Construire
@@ -73,9 +82,26 @@ jobs:
             -archivePath build/Muscle.xcarchive -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" | grep -E "error:|warning: .*swift|ARCHIVE"
           test -f build/Muscle.xcarchive/Products/Applications/Muscle.app/web/js/app.js
-      - name: ESSAI
-        if: github.event_name == 'push'
+      - name: Signer et envoyer à TestFlight
+        env:
+          KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          plutil -p build/Muscle.xcarchive/Info.plist
-          plutil -p build/Muscle.xcarchive/Products/Applications/Muscle.app/Info.plist
-          find build/Muscle.xcarchive/Products/Applications/Muscle.app -maxdepth 2; du -sh build/Muscle.xcarchive/Products/Applications/Muscle.app
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/cle.p8"' EXIT
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/cle.p8"
+          cat > build/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Muscle.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/cle.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"

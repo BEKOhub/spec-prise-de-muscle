@@ -83,6 +83,8 @@ final class MuscleUITests: XCTestCase {
         assertAppears(button("Commencer la séance"), "Commencer la séance")
         XCTAssertFalse(app.webViews.staticTexts["Installer l'appli sur l'écran d'accueil"].exists)
         app.webViews.buttons["Progrès"].firstMatch.tap()
+        assertAppears(text("Score de la semaine"), "écran Progrès")
+        sleep(1)
         capture("5-progres")
         button("Réglages").tap()
         assertAppears(button("Exporter mes données"), "Exporter mes données")
