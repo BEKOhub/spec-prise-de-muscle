@@ -1,4 +1,4 @@
-// Lecture, écriture, export et import. Tout reste dans le localStorage du téléphone.
+// Lecture, écriture, export et import. Tout reste sur l'appareil.
 
 import { DEFAULT_START, FORMER_START, WORKOUTS } from "../data/program.js";
 import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
@@ -256,7 +256,10 @@ export function mergeStates(local, imported, prefer = "here") {
 
 /* ---------- Stockage ---------- */
 
-export function loadState(storage = globalThis.localStorage) {
+// Appli iOS : le suivi est dans un fichier de l'appli (ios/Muscle/pont.js). Ailleurs : le localStorage.
+const deviceStorage = () => globalThis.muscleNative ?? globalThis.localStorage;
+
+export function loadState(storage = deviceStorage()) {
   let text = null;
   try {
     text = storage.getItem(STORAGE_KEY);
@@ -271,7 +274,7 @@ export function loadState(storage = globalThis.localStorage) {
   }
 }
 
-export function saveState(state, storage = globalThis.localStorage) {
+export function saveState(state, storage = deviceStorage()) {
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(state));
     return true;
@@ -280,7 +283,7 @@ export function saveState(state, storage = globalThis.localStorage) {
   }
 }
 
-export function clearState(storage = globalThis.localStorage) {
+export function clearState(storage = deviceStorage()) {
   storage.removeItem(STORAGE_KEY);
   storage.removeItem(`${STORAGE_KEY}-illisible`);
 }

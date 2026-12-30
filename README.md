@@ -15,6 +15,36 @@ HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seul
 
 À chaque changement, modifier `VERSION` en haut de `sw.js` (`"v1"` → `"v2"`…). Sur le téléphone, la nouvelle version apparaît à la deuxième ouverture. Les données sont gardées.
 
+## Appli iOS
+
+Le dossier `ios/` contient une vraie appli pour iPhone et iPad (iOS 17 ou plus). Elle embarque les mêmes fichiers que le site, copiés à la construction, et ajoute :
+
+- l'alerte de fin de repos, même quand l'iPhone est verrouillé ;
+- le suivi dans un fichier de l'appli (`Application Support/Suivi`), compris dans la sauvegarde de l'iPhone, au lieu du `localStorage` ;
+- l'export par la feuille de partage d'iOS.
+
+Le suivi ne passe pas tout seul du site à l'appli : l'exporter depuis le site, puis l'importer dans l'appli.
+
+**Avec TestFlight, sans Mac.** GitHub construit l'appli et l'envoie à Apple. À préparer une fois :
+
+1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers → + → App IDs → App** : Bundle ID explicite `io.github.bekohub.muscle`. Aucune option à cocher.
+2. [App Store Connect](https://appstoreconnect.apple.com/apps) → **Apps → + → New App** : iOS, langue française, ce Bundle ID, un nom encore libre, et un SKU au choix.
+3. App Store Connect → **Users and Access → Integrations → App Store Connect API → Team Keys** : créer une clé avec le rôle **Admin** (nécessaire pour la signature) et télécharger le fichier `.p8`, proposé une seule fois.
+4. Sur GitHub, **Settings → Secrets and variables → Actions → New repository secret**, quatre fois :
+
+| Secret | Valeur |
+|---|---|
+| `APPLE_TEAM_ID` | Team ID (developer.apple.com → Membership details) |
+| `ASC_KEY_ID` | Key ID de la clé |
+| `ASC_ISSUER_ID` | Issuer ID, au-dessus de la liste des clés |
+| `ASC_KEY_P8` | tout le contenu du fichier `.p8` |
+
+Ne jamais mettre le fichier `.p8` dans le dépôt : il est public.
+
+Pour chaque envoi : **Actions → Appli iOS → Run workflow**. Quelques minutes plus tard, l'appli apparaît dans App Store Connect → **TestFlight**. La première fois, y créer un groupe de test interne et s'y ajouter, puis installer l'appli TestFlight sur l'iPhone. Une version TestFlight marche 90 jours.
+
+**Avec un Mac.** Ouvrir `ios/Muscle.xcodeproj` dans Xcode, choisir son équipe dans **Signing & Capabilities**, brancher l'iPhone, puis Run.
+
 ## Essayer sur un ordinateur
 
 ```
