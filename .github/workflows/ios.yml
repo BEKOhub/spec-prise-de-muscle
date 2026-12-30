@@ -22,11 +22,21 @@ jobs:
         appareil: ["iPhone 17", "iPad Air 11-inch (M4)"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Démarrer le simulateur
+        env:
+          APPAREIL: ${{ matrix.appareil }}
+        run: |
+          id=$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, sys
+          found = [d["udid"] for _, group in sorted(json.load(sys.stdin)["devices"].items()) for d in group if d["name"] == os.environ["APPAREIL"]]
+          print(found[-1])')
+          xcrun simctl bootstatus "$id" -b
+          echo "SIMULATEUR=$id" >> "$GITHUB_ENV"
       - name: Tester dans le simulateur
         run: |
           set -o pipefail
           xcodebuild test -project ios/Muscle.xcodeproj -scheme Muscle \
-            -destination "platform=iOS Simulator,OS=latest,name=${{ matrix.appareil }}" \
+            -destination "platform=iOS Simulator,id=$SIMULATEUR" \
             -derivedDataPath build -resultBundlePath build/tests.xcresult CODE_SIGNING_ALLOWED=NO \
             | grep -E "error:|warning: .*swift|Test Case|Executed|BUILD|TEST|XCTAssert|Écran|label:" | cut -c1-600
       - name: Captures
@@ -43,3 +53,29 @@ jobs:
                   text = base64.b64encode(open("c.jpg", "rb").read()).decode()
                   for n in range(0, len(text), 4000): print(f"@@{name}@@{text[n:n+4000]}")
           PY
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ios-app'
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Archive sans signature : c'est l'export qui signe, avec le certificat géré par Apple.
+      # Signer ici créerait un nouveau certificat de développement à chaque envoi.
+      - name: Construire
+        run: |
+          set -o pipefail
+          xcodebuild archive -project ios/Muscle.xcodeproj -scheme Muscle -destination "generic/platform=iOS" \
+            -archivePath build/Muscle.xcarchive -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" | grep -E "error:|warning: .*swift|ARCHIVE"
+          test -f build/Muscle.xcarchive/Products/Applications/Muscle.app/web/js/app.js
+      - name: ESSAI
+        if: github.event_name == 'push'
+        run: |
+          plutil -p build/Muscle.xcarchive/Info.plist
+          plutil -p build/Muscle.xcarchive/Products/Applications/Muscle.app/Info.plist
+          find build/Muscle.xcarchive/Products/Applications/Muscle.app -maxdepth 2; du -sh build/Muscle.xcarchive/Products/Applications/Muscle.app
