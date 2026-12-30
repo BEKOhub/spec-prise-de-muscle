@@ -16,6 +16,7 @@ import { fr, longDate, shortDate, svg, weekLabel, weightChart } from "./chart.js
 const $ = (id) => document.getElementById(id);
 const todayKey = () => toKey(new Date());
 
+const native = globalThis.muscleNative ?? null; // présent dans l'appli iOS seulement (ios/Muscle/pont.js)
 let { state, problem } = loadState();
 let shownDay = todayKey();
 const ui = { tab: "aujourdhui", food: "menu", settings: false, open: new Set(), kgError: false };
@@ -469,7 +470,7 @@ function todayWeight(today, position) {
 function exportReminder() {
   return h("section", { class: "carte" },
     h("h2", {}, "La semaine est finie"),
-    h("p", {}, "Regarde ton bilan, puis exporte tes données : si le navigateur est effacé, ton suivi l'est aussi."),
+    h("p", {}, `Regarde ton bilan, puis exporte tes données : si ${native ? "l'appli est supprimée" : "le navigateur est effacé"}, ton suivi l'est aussi.`),
     h("div", { class: "duo" },
       h("button", { class: "bouton", id: "voir-bilan", onclick: () => go("progres") }, "Voir le bilan"),
       h("button", { class: "bouton secondaire", id: "rappel-export", onclick: exportData }, "Exporter")));
@@ -478,7 +479,7 @@ function exportReminder() {
 // Sur iPhone et iPad, ouvert dans Safari : comment installer l'appli, sans perdre ce qui est déjà noté.
 // navigator.standalone n'existe que là : false dans Safari, true quand l'appli est ouverte par son icône.
 function installCard() {
-  if (navigator.standalone !== false) return null;
+  if (native || navigator.standalone !== false) return null;
   const empty = isBlank(state);
   return h("section", { class: "groupe" }, fold("installer", "Installer l'appli sur l'écran d'accueil",
     h("p", {}, "Elle s'ouvre en plein écran, sans Safari, et marche sans réseau. Ton suivi y est aussi plus en sécurité : Safari peut effacer les données d'un site après 7 jours sans visite."),
@@ -1082,6 +1083,10 @@ function viewProgress() {
 
 async function exportData() {
   const name = `muscle-${todayKey()}-export.json`;
+  if (native) {
+    native.share(name, exportText(state)).catch(() => toast("Le fichier n'a pas pu être créé."));
+    return;
+  }
   const file = new File([exportText(state)], name, { type: "application/json" });
   // iPhone : la feuille de partage permet « Enregistrer dans Fichiers ».
   if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
@@ -1278,6 +1283,15 @@ function renderTimer() {
   return undefined;
 }
 
+// Appli iOS : l'iPhone prévient à la fin du repos, même verrouillé.
+let restAlert = null;
+function syncRestAlert() {
+  const end = state.active?.restEndsAt ?? null;
+  if (!native || end === restAlert) return;
+  restAlert = end;
+  native.rest(end);
+}
+
 /* ---------- Navigation et affichage ---------- */
 
 const ICONS = {
@@ -1294,7 +1308,7 @@ const TABS = {
 };
 
 const PROBLEMS = {
-  stockage: "Impossible d'enregistrer sur cet appareil. Quitte la navigation privée ou libère de la place.",
+  stockage: `Impossible d'enregistrer sur cet appareil. ${native ? "Libère" : "Quitte la navigation privée ou libère"} de la place.`,
   illisible: "Les données enregistrées étaient illisibles. Une copie est gardée ; importe ton dernier export dans Réglages.",
 };
 
@@ -1311,6 +1325,7 @@ function render({ top = false } = {}) {
   drawChart?.();
   mountMove();
   renderTimer();
+  syncRestAlert();
   window.scrollTo(0, top ? 0 : position);
   // Pas les champs texte : sinon le clavier du téléphone resterait ouvert.
   const target = focused && $(focused);
@@ -1331,6 +1346,13 @@ window.addEventListener("resize", () => {
   if (window.innerWidth === lastWidth) return; // l'ouverture du clavier ne change que la hauteur
   lastWidth = window.innerWidth;
   drawChart?.();
+});
+
+// Appli iOS : l'enregistrement a échoué.
+window.addEventListener("muscle-stockage", () => {
+  if (problem === "stockage") return;
+  problem = "stockage";
+  render();
 });
 
 // Appli ouverte aussi dans un autre onglet : on reprend ses données.
