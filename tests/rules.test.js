@@ -12,7 +12,7 @@ import {
 import { MOVES, MUSCLES } from "../data/moves.js";
 import { REP_SECONDS, progress, solve } from "../js/pose.js";
 import {
-  defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState, STORAGE_KEY,
+  defaultState, emptyDay, exportText, importText, isBlank, isNew, loadState, mergeStates, newActive, saveState, settleStart, STORAGE_KEY,
 } from "../js/store.js";
 
 const START = "2026-12-28"; // un lundi : les dates des tests se lisent plus facilement
@@ -750,6 +750,51 @@ describe("Bilan d'une séance", () => {
     const all = [third, light, second, first]; // l'ordre d'enregistrement ne compte pas
     assert.deepEqual(recap(third, all).exercises.map((e) => [e.kg, e.up, e.record]), [[2.5, true, false]]);
     assert.equal(recap(second, all).exercises[0].record, true);
+  });
+});
+
+describe("Date de début d'une nouvelle personne", () => {
+  test("commence aujourd'hui, et suit le jour tant que rien n'est noté ni choisi", () => {
+    const state = defaultState();
+    for (const today of ["2027-01-10", "2027-01-12"]) {
+      settleStart(state, today);
+      assert.equal(state.profile.startDate, today);
+    }
+    assert.equal(isNew(state), true);
+    assert.equal(isBlank(state), true);
+    // Fermée puis rouverte sans rien noter : la date n'était pas encore un choix.
+    const again = importText(exportText(state));
+    settleStart(again, "2027-01-15");
+    assert.equal(again.profile.startDate, "2027-01-15");
+  });
+
+  test("au premier geste noté ou au profil confirmé, la date ne bouge plus", () => {
+    const actions = [
+      (s) => { s.profile.confirmed = true; },
+      (s) => { s.days["2027-01-10"] = { ...emptyDay(), weightKg: 80 }; },
+      (s) => { s.sessions.push({ date: "2027-01-10", workoutId: "push-a", completed: false, exercises: [] }); },
+      (s) => { s.measurements.push({ date: "2027-01-10", armCm: 30, chestCm: null, waistCm: null, thighCm: null }); },
+    ];
+    for (const act of actions) {
+      const state = defaultState();
+      settleStart(state, "2027-01-10");
+      act(state);
+      settleStart(state, "2027-01-10");
+      const again = importText(exportText(state));
+      settleStart(again, "2027-01-20");
+      assert.deepEqual([again.profile.startDate, again.profile.startChosen], ["2027-01-10", true]);
+    }
+  });
+
+  test("un autre jour choisi est gardé ; un suivi déjà commencé garde sa date", () => {
+    const chosen = defaultState();
+    Object.assign(chosen.profile, { startDate: "2027-02-01", startChosen: true });
+    settleStart(chosen, "2027-01-10");
+    assert.equal(chosen.profile.startDate, "2027-02-01");
+    const known = defaultState();
+    known.days["2026-12-28"] = { ...emptyDay(), weightKg: 72 };
+    settleStart(known, "2027-01-10");
+    assert.deepEqual([known.profile.startDate, known.profile.startChosen], [DEFAULT_START, false]);
   });
 });
 

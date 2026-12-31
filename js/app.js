@@ -1,7 +1,7 @@
 // Navigation et écrans.
 
 import {
-  DEFAULT_START, FOCUS, GEAR, PROGRAMS, RHYTHMS, TARGET_GAIN, TEXTS, TRAINING_DAYS, WEEKS, WEEK_COUNT, exerciseName, knownExerciseIds, workoutNamed,
+  FOCUS, GEAR, PROGRAMS, RHYTHMS, TARGET_GAIN, TEXTS, TRAINING_DAYS, WEEKS, WEEK_COUNT, exerciseName, knownExerciseIds, workoutNamed,
 } from "../data/program.js";
 import { MOVES, MUSCLES } from "../data/moves.js";
 import {
@@ -13,7 +13,7 @@ import {
   targetsFor, toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
 } from "./rules.js";
 import {
-  LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState,
+  LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, isBlank, isNew, loadState, mergeStates, newActive, saveState, settleStart,
 } from "./store.js";
 import { fr, longDate, shortDate, svg, weekLabel, weightChart } from "./chart.js";
 
@@ -62,6 +62,7 @@ const restText = (seconds) => {
 const durationText = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}` : ""}`);
 
 function save() {
+  settleStart(state, todayKey());
   if (!saveState(state)) problem = "stockage";
 }
 
@@ -456,7 +457,7 @@ function todayPoster(today, position) {
     const workout = workoutById(running.workoutId);
     body = [
       h("div", {},
-        h("p", { class: "affiche-titre" }, workout.name),
+        h("h1", { class: "affiche-titre" }, workout.name),
         h("p", {}, running.date === today ? "Séance en cours" : `Séance commencée ${longDate(running.date)}, pas encore terminée`)),
       h("div", {}, h("button", { class: "bouton clair", id: "reprendre", onclick: () => go("seance") }, "Reprendre la séance")),
     ];
@@ -464,7 +465,7 @@ function todayPoster(today, position) {
     const { workout } = plan;
     body = [
       h("div", {},
-        h("p", { class: "affiche-titre" }, workout.name),
+        h("h1", { class: "affiche-titre" }, workout.name),
         h("p", {}, `${workout.focus}.`),
         h("p", {}, `Environ ${durationText(sessionMinutes(workout, position.week))}, ${workout.exercises.length} exercices`),
         plan.late && h("p", {}, `Prévue ${dayName(workout.day)}, décalée à aujourd'hui.`),
@@ -475,17 +476,17 @@ function todayPoster(today, position) {
     ];
   } else if (plan.status === "fait") {
     body = h("div", {},
-      h("p", { class: "affiche-titre" }, `${plan.workout?.name ?? "Séance"} : fait ✓`),
+      h("h1", { class: "affiche-titre" }, `${plan.workout?.name ?? "Séance"} : fait ✓`),
       h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : `Les ${state.plan.days.length} séances de la semaine sont faites.`));
   } else {
     body = h("div", {},
-      h("p", { class: "affiche-titre" }, "Repos"),
+      h("h1", { class: "affiche-titre" }, "Repos"),
       h("p", {}, lastDay ? "Bilan de la semaine : 5 min." : `${TEXTS.rest}.`),
       plan.next && !lastDay && h("p", {}, `Prochaine séance : ${plan.next.name}, ${dayName(plan.next.day)}.`));
   }
   return h("section", { class: "affiche" },
     posterDate(today),
-    h("div", { class: "affiche-semaine" }, h("h1", {}, `Semaine ${position.week} / ${WEEK_COUNT}`), barbell(position.week)),
+    h("div", { class: "affiche-semaine" }, h("p", {}, `Semaine ${position.week} / ${WEEK_COUNT}`), barbell(position.week)),
     h("div", { class: "affiche-corps" }, body));
 }
 
@@ -558,6 +559,27 @@ function healthChoice(prefix) {
       : h("p", { class: "discret" }, TEXTS.medical));
 }
 
+// Première ouverture : la date de début d'abord, car les séances et les bilans en dépendent.
+function startCard(today) {
+  const { startDate, startChosen } = state.profile;
+  const { phase, week } = programPosition(startDate, today);
+  const option = (id, label, checked, choice) => h("label", { class: "option" },
+    h("input", { type: "radio", name: "depart", id, checked, onchange: () => update((s) => { Object.assign(s.profile, choice); }) }), h("span", {}, label));
+  const [first] = program();
+  const firstDay = addDays(startDate, first.day);
+  const when = { [today]: "aujourd'hui", [addDays(today, 1)]: "demain" }[firstDay] ?? longDate(firstDay);
+  return h("section", { class: "carte" },
+    h("fieldset", { class: "choix" },
+      h("legend", {}, h("h2", {}, "Tu commences quand ?")),
+      h("div", { class: "duo" },
+        option("depart-aujourdhui", "Aujourd'hui", !startChosen, { startChosen: false }),
+        option("depart-autre", "Autre jour", startChosen, { startDate: addDays(today, 1), startChosen: true }))),
+    startChosen && startField("depart-date"),
+    phase === "apres" ? h("p", { class: "note orange" }, "Avec cette date, les 5 semaines sont déjà finies. Choisis un jour plus récent.")
+      : h("p", { class: "discret" }, startDate < today ? `Tu arriveras directement en semaine ${week} / ${WEEK_COUNT}.`
+        : `Première séance ${when} : ${first.name}. Dernier jour : ${longDate(endDate(startDate))}.`));
+}
+
 function welcomeCard() {
   if (state.profile.confirmed) return null;
   return h("section", { class: "carte" },
@@ -566,7 +588,7 @@ function welcomeCard() {
     profileFields("accueil"),
     trainingFields("accueil"),
     healthChoice("accueil"),
-    h("button", { class: "bouton", id: "confirmer", onclick: () => update((s) => { s.profile.confirmed = true; }) }, "C'est bon"));
+    h("button", { class: "bouton", id: "confirmer", onclick: () => update((s) => { s.profile.confirmed = true; }, { top: true }) }, "C'est bon"));
 }
 
 function meter(label, value, target, unit) {
@@ -687,6 +709,16 @@ function viewToday() {
   const today = todayKey();
   const { startDate } = state.profile;
   const position = programPosition(startDate, today);
+  if (isNew(state)) {
+    return [
+      h("section", { class: "affiche" },
+        h("p", { class: "affiche-date" }, longDate(today)),
+        h("div", { class: "affiche-semaine" }, h("h1", {}, "Bienvenue"), barbell(0)),
+        h("p", {}, `${WEEK_COUNT} semaines pour prendre du muscle. Vérifie ces réglages, puis c'est parti.`)),
+      installCard(),
+      columns(startCard(today), welcomeCard()),
+    ];
+  }
   if (ui.day && ui.day >= startDate && ui.day < today) return viewPastDay(ui.day);
   // Séance finie aujourd'hui, ou à l'instant si elle a été commencée avant minuit.
   const finished = state.sessions.findLast((s) => s.completed && (s === ui.recap || s.date === today));
@@ -1260,7 +1292,8 @@ function chartCard(position) {
   // La courbe est dessinée une fois la carte à l'écran, à sa largeur réelle (voir drawChart).
   const chart = h("div", { class: "courbe-boite" });
   drawChart = () => {
-    const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    // Très grand texte : la courbe garde au moins 240 unités de large, pour que ses étiquettes tiennent.
+    const scale = Math.min(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, chart.clientWidth / 240);
     const width = Math.round(chart.clientWidth / scale);
     if (width < 100) return; // page pas encore affichée : redessinée au prochain changement de taille
     chart.replaceChildren(weightChart({
@@ -1519,6 +1552,10 @@ async function eraseAll() {
   toast("Tout est effacé.");
 }
 
+const startField = (id) => h("div", { class: "champ" },
+  h("label", { for: id }, "Premier jour du programme"),
+  h("span", { class: "champ-boite" }, h("input", { id, type: "date", value: state.profile.startDate, onchange: changeStart })));
+
 function changeStart(event) {
   const chosen = event.target.value;
   if (!chosen) return render();
@@ -1527,7 +1564,6 @@ function changeStart(event) {
 }
 
 function viewSettings() {
-  const { profile } = state;
   const needs = h("p", { class: "discret" });
   const showNeeds = () => {
     const need = Math.round(estimatedExpenditure(state.profile, state.plan.days.length) / 10) * 10;
@@ -1555,10 +1591,7 @@ function viewSettings() {
           h("button", { class: "bouton secondaire", id: "vers-repas", onclick: () => go("repas", { food: "menu" }) }, "Ouvrir Repas")),
         h("section", { class: "carte" },
           h("h2", {}, "Date de début"),
-          h("div", { class: "champ" },
-            h("label", { for: "debut" }, "Premier jour du programme"),
-            h("span", { class: "champ-boite" }, h("input", { id: "debut", type: "date", value: profile.startDate, onchange: changeStart }))),
-          profile.startDate !== DEFAULT_START && h("p", { class: "discret" }, `Date prévue au départ : ${longDate(DEFAULT_START)}.`)),
+          startField("debut")),
         h("section", { class: "carte" },
           h("h2", {}, "Données"),
           h("p", { class: "discret" }, "Tout reste sur cet appareil. Exporte chaque semaine pour ne rien perdre."),
@@ -1643,6 +1676,36 @@ function syncAwake() {
 }
 document.addEventListener("pointerdown", () => { lastTouch = Date.now(); syncAwake(); }, { capture: true });
 
+/* ---------- Taille du texte et place à l'écran ---------- */
+
+// iPhone et iPad : le texte suit la taille choisie dans iOS (17 px est la taille normale), jusqu'au double.
+// Jamais plus petit que prévu : les boutons doivent rester faciles à toucher.
+const TEXT_MAX = 2;
+const MIN_WIDTH = 12 * 16; // toujours 12 rem de large au moins : sur un très petit écran, le texte s'arrête un peu avant
+const probe = h("span", { class: "temoin", "aria-hidden": "true" }, "a");
+const followsSystem = navigator.maxTouchPoints > 0 && CSS.supports("font", "-apple-system-body");
+const query = (text) => matchMedia(text).matches;
+
+// La mise en page dépend de la place en rem, donc de l'écran et de la taille du texte :
+// un grand texte sur un grand téléphone tient comme un petit texte sur un petit téléphone.
+function fitLayout() {
+  const root = document.documentElement;
+  const size = followsSystem ? parseFloat(getComputedStyle(probe).fontSize) / 17 : 1;
+  root.style.setProperty("--texte", Math.max(Math.min(size, TEXT_MAX, root.clientWidth / MIN_WIDTH), 1));
+  const rem = parseFloat(getComputedStyle(root).fontSize);
+  const [width, height] = [root.clientWidth / rem, root.clientHeight / rem];
+  const phone = query("(max-width: 739px)");
+  const rail = query("(min-width: 1000px) and (orientation: landscape)") ? 6 : 0; // onglets sur le côté
+  const layout = {
+    large: query("(min-width: 740px) and (min-height: 500px)") && width - rail >= 43,
+    etroit: width < 22.5,
+    serre: width < 20,
+    court: phone && height <= 48.75,
+    "tres-court": phone && height <= 43.75,
+  };
+  for (const [name, on] of Object.entries(layout)) root.classList.toggle(name, on);
+}
+
 /* ---------- Navigation et affichage ---------- */
 
 const ICONS = {
@@ -1667,6 +1730,7 @@ function render({ top = false } = {}) {
   const focused = document.activeElement?.id;
   const position = window.scrollY;
   shownDay = todayKey();
+  settleStart(state, shownDay);
   drawChart = null;
   const content = [problem && h("p", { class: "note orange" }, mark("orange"), h("span", {}, PROBLEMS[problem])), TABS[ui.tab][1]()];
   $("ecran").replaceChildren(...content.flat(Infinity).filter(Boolean));
@@ -1698,6 +1762,7 @@ document.addEventListener("visibilitychange", () => {
 
 let lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {
+  fitLayout();
   if (window.innerWidth === lastWidth) return; // l'ouverture du clavier ne change que la hauteur
   lastWidth = window.innerWidth;
   drawChart?.();
@@ -1717,7 +1782,11 @@ window.addEventListener("storage", (event) => {
   render();
 });
 
+document.body.append(probe);
+fitLayout();
 render();
+// Taille du texte changée dans iOS pendant que l'appli est ouverte.
+if (followsSystem) new ResizeObserver(() => { fitLayout(); drawChart?.(); }).observe(probe);
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => { /* sans service worker, l'appli marche en ligne */ });

@@ -183,6 +183,18 @@ const isBlankDay = (day) => same(day, emptyDay());
 
 export const isBlank = (state) => same(normalizeState(state), defaultState());
 
+// Nouvelle personne : profil pas encore confirmé et rien de noté.
+export const isNew = ({ profile, days, sessions, measurements }) =>
+  !profile.confirmed && !sessions.length && !measurements.length && Object.values(days).every(isBlankDay);
+
+/** Une nouvelle personne commence aujourd'hui, sauf si elle choisit un autre jour. Au premier geste noté, la date ne bouge plus. */
+export function settleStart(state, today) {
+  const { profile } = state;
+  if (profile.startChosen) return;
+  if (isNew(state)) profile.startDate = today;
+  else if (profile.startDate !== DEFAULT_START) profile.startChosen = true;
+}
+
 // Repère une séance par date, séance et rang (au cas où la même serait notée deux fois le même jour).
 function sessionMap(sessions) {
   const map = new Map();

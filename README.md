@@ -1,6 +1,6 @@
 # Prise de muscle, 5 semaines
 
-Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, du dimanche 27 décembre 2026 au samedi 30 janvier 2027.
+Appli web personnelle, pour téléphone et iPad (plein écran, à la verticale comme à l'horizontale) : séances, repas, poids et conseils, sur 5 semaines (au départ, du dimanche 27 décembre 2026 au samedi 30 janvier 2027).
 
 HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seule bibliothèque, three.js pour la 3D, déjà copiée dans le dépôt.
 
@@ -64,6 +64,16 @@ Chaque exercice et chaque remplacement a son animation : en séance (toucher l'i
 - Sans 3D sur l'appareil, l'appli marche normalement et les boutons « Voir » disparaissent.
 
 Les animations montrent le geste général. Pour les réglages d'une machine ou un doute sur la technique, demander à un coach de la salle.
+
+## Première ouverture
+
+Tant que rien n'est noté et que le profil n'est pas confirmé, l'écran « Bienvenue » demande **Tu commences quand ?**, avec « Aujourd'hui » déjà choisi : une nouvelle personne commence toujours en semaine 1. Au premier geste noté ou au profil confirmé, la date ne bouge plus. Elle se change ensuite dans **Réglages → Date de début**. Un suivi déjà commencé garde sa date.
+
+## Taille du texte
+
+- Sur iPhone et iPad, dans l'appli comme sur le site, le texte suit la taille choisie dans iOS (**Réglages → Luminosité et affichage → Taille du texte**), jusqu'au double, même si elle change pendant que l'appli est ouverte.
+- Il ne descend jamais sous la taille normale, pour garder des boutons faciles à toucher.
+- La mise en page dépend de la place qui reste : `fitLayout` dans `js/app.js` pose les classes `large`, `etroit`, `serre`, `court` et `tres-court`, utilisées dans `style.css`.
 
 ## Rattraper un oubli
 

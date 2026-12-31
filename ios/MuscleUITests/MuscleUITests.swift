@@ -9,8 +9,10 @@ final class MuscleUITests: XCTestCase {
     }
 
     /// Ouvre l'appli au premier jour du programme, sans rien de noté (`fresh`), ou telle qu'elle a été laissée.
-    private func open(fresh: Bool) {
+    /// `text` : taille de texte choisie dans iOS.
+    private func open(fresh: Bool, text: UIContentSizeCategory = .large) {
         app.launchEnvironment = [:]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", text.rawValue]
         if fresh {
             let day = DateFormatter()
             day.locale = Locale(identifier: "en_US_POSIX")
@@ -99,6 +101,35 @@ final class MuscleUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 20), "feuille de partage absente")
         sleep(1)
         capture("6-partage")
+    }
+
+    /// Une personne qui installe l'appli commence en semaine 1, quel que soit le jour.
+    func testPremiereOuverture() {
+        app.launchEnvironment = ["MUSCLE_DONNEES": #"{"version":1,"days":{},"sessions":[]}"#]
+        app.launch()
+        assertAppears(text("Bienvenue"), "Bienvenue")
+        assertAppears(text("Tu commences quand"), "Tu commences quand ?")
+        capture("8-bienvenue")
+        button("C'est bon").tap()
+        assertAppears(text("Semaine 1"), "Semaine 1")
+    }
+
+    /// Le texte suit la taille choisie dans iOS, et rien ne sort de l'écran.
+    func testGrandTexte() {
+        open(fresh: true)
+        assertAppears(button("Commencer la séance"), "Commencer la séance")
+        let normal = button("Commencer la séance").frame.height
+        app.terminate()
+        open(fresh: false, text: .accessibilityLarge)
+        assertAppears(button("Commencer la séance"), "Commencer la séance en grand texte")
+        let large = button("Commencer la séance").frame.height
+        print("Écran : bouton de \(Int(normal)) pt, \(Int(large)) pt en grand texte")
+        capture("9-grand-texte")
+        XCTAssertGreaterThan(large, normal * 1.5, "le texte ne suit pas la taille choisie dans iOS")
+        let width = app.frame.width
+        for element in app.webViews.staticTexts.allElementsBoundByIndex where element.frame.width > 0 {
+            XCTAssertLessThanOrEqual(element.frame.maxX, width + 1, "« \(element.label) » sort de l'écran")
+        }
     }
 
     func testPaysage() {

@@ -18,7 +18,8 @@
   --zone: #56616d;
   --vert: #0a7d22;
   --orange: #b45309;
-  --rouge: #c02a2b;
+  --rouge: #c02a2b; /* fond, avec du texte blanc */
+  --rouge-texte: #c02a2b;
   --orange-doux: #fdeedc;
   --vert-doux: #e0f3e4;
   --rayon: 0.875rem;
@@ -41,14 +42,17 @@
     --zone: #a0abb7;
     --vert: #2f9e44;
     --orange: #c2610c;
-    --rouge: #d64545;
+    --rouge: #cf3b3b;
+    --rouge-texte: #ee7070;
     --orange-doux: #3a2611;
     --vert-doux: #14301b;
   }
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* --texte : taille du texte choisie dans iOS, de 1 à 2. Les classes large, etroit, serre et court : voir fitLayout dans js/app.js. */
+html { font-size: calc(100% * var(--texte, 1)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.temoin { position: absolute; visibility: hidden; font: -apple-system-body; }
 body {
   margin: 0;
   background: var(--fond);
@@ -99,8 +103,9 @@ body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(9.75rem + env(safe
 .affiche .affiche-jour .bouton { margin-top: 0; }
 .bouton.voile { background: rgb(255 255 255 / 0.16); color: #fff; }
 .affiche-semaine { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.affiche-semaine > :first-child { color: #fff; font-size: 1.625rem; line-height: 1.15; font-weight: 750; letter-spacing: -0.015em; }
 .affiche .affiche-titre {
-  color: #fff; font-size: 3.25rem; line-height: 1; font-weight: 800; letter-spacing: -0.035em; margin-top: 0.875rem;
+  color: #fff; font-size: min(3.25rem, 17vw); line-height: 1; font-weight: 800; letter-spacing: -0.035em; margin-top: 0.875rem;
 }
 .affiche .faits { margin-top: 0.625rem; }
 .affiche .faits dt { color: var(--affiche-2); }
@@ -125,8 +130,9 @@ body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(9.75rem + env(safe
 .groupe:empty { display: none; }
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; }
 .trio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-.jours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; }
-.jour { min-height: 2.75rem; border: 1.5px solid var(--encre-2); border-radius: 0.625rem; background: none; font-weight: 600; }
+/* 7 jours sur une ligne à partir de 21,5 rem, sinon 4 puis 3 : le calcul du milieu bascule d'un côté ou de l'autre. */
+.jours { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 2.25rem) / 7 - 0.1px, (21.5rem - 100%) * 999, (100% - 1.125rem) / 4 - 0.1px), 1fr)); gap: 0.375rem; }
+.jour { min-height: 2.75rem; border: 1.5px solid var(--encre-2); border-radius: 0.625rem; padding: 0; background: none; font-weight: 600; }
 .jour[aria-pressed="true"] { background: var(--bleu); border-color: var(--bleu); color: var(--sur-bleu); }
 .note { display: flex; gap: 0.625rem; align-items: flex-start; background: var(--bleu-doux); border-radius: 0.625rem; padding: 0.625rem 0.75rem; font-size: 0.9375rem; }
 .note.orange { background: var(--orange-doux); }
@@ -144,7 +150,7 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .bouton.petit { width: auto; min-height: 2.75rem; padding: 0.5rem 0.875rem; font-size: 0.9375rem; }
 .bouton.lien, .bouton.danger-lien { background: none; color: var(--lien); font-weight: 600; }
 .bouton.danger { background: var(--rouge); }
-.bouton.danger-lien { color: var(--rouge); }
+.bouton.danger-lien { color: var(--rouge-texte); }
 .fichier { display: grid; place-items: center; position: relative; }
 .fichier input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .fichier:focus-within { outline: 3px solid var(--serie); outline-offset: 2px; }
@@ -162,7 +168,7 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 }
 .case input:checked { background: var(--bleu); border-color: var(--bleu); }
 .case input:checked::after { opacity: 1; }
-.case-texte { display: grid; flex: 1; min-width: 0; }
+.case-texte { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; }
 .case-titre { font-weight: 600; }
 .case-cote { color: var(--encre-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -176,15 +182,15 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .jauge-fond span { display: block; height: 100%; border-radius: 0.25rem; background: var(--serie); }
 
 /* ---------- Champs ---------- */
-.champ, .champ-nu { display: grid; gap: 0.25rem; min-width: 0; }
+.champ, .champ-nu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; min-width: 0; }
 .champ label { font-size: 0.875rem; color: var(--encre-2); }
 .champ-boite { display: flex; align-items: center; gap: 0.5rem; border: 1.5px solid var(--encre-2); border-radius: 0.625rem; padding: 0 0.75rem; background: var(--surface); }
 .champ-boite select { flex: 1; width: 100%; min-width: 0; min-height: 2.875rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; outline: 0; text-overflow: ellipsis; }
 .champ-boite:focus-within { outline: 3px solid var(--serie); outline-offset: 1px; }
 .champ-boite input { flex: 1; width: 100%; min-width: 0; min-height: 2.875rem; border: 0; background: none; font-size: 1.0625rem; font-weight: 600; outline: 0; }
-.champ-boite:has([aria-invalid]) { border-color: var(--rouge); }
+.champ-boite:has([aria-invalid]) { border-color: var(--rouge-texte); }
 .unite { color: var(--encre-2); }
-.erreur { color: var(--rouge); font-size: 0.875rem; }
+.erreur { color: var(--rouge-texte); font-size: 0.875rem; }
 .erreur:empty { display: none; }
 .pesee { grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; }
 .pesee > div:first-child { display: grid; gap: 0.125rem; }
@@ -225,10 +231,8 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .correction .champ-boite { padding: 0 0.625rem; gap: 0.25rem; }
 .correction .rond { width: 2.75rem; height: 3rem; border-radius: 0.625rem; font-size: 1.375rem; }
 .correction .rond:disabled { opacity: 0.4; }
-@media (max-width: 359px) {
-  .correction li { grid-template-columns: 0.75rem minmax(0, 1.2fr) minmax(0, 1fr) 2.75rem; gap: 0.25rem; }
-  .correction .champ-boite { padding: 0 0.375rem; }
-}
+.etroit .correction li { grid-template-columns: 0.75rem minmax(0, 1.2fr) minmax(0, 1fr) 2.75rem; gap: 0.25rem; }
+.etroit .correction .champ-boite { padding: 0 0.375rem; }
 
 /* ---------- Séance ---------- */
 .seance-tete { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -247,9 +251,9 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .derniere { color: var(--encre-2); }
 .derniere strong { color: var(--encre); display: inline-block; }
 .series { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.375rem; }
-.serie { min-height: 3.5rem; border: 1.5px dashed var(--trait); border-radius: 0.625rem; background: none; padding: 0.25rem 2px; display: grid; align-content: center; justify-items: center; }
+.serie { min-height: 3.5rem; border: 1.5px dashed var(--trait); border-radius: 0.625rem; background: none; padding: 0.25rem 2px; display: grid; align-content: center; justify-items: center; container-type: inline-size; }
 .serie small { font-size: 0.75rem; color: var(--encre-2); }
-.serie strong { font-size: 0.9375rem; min-height: 1.4em; white-space: nowrap; }
+.serie strong { font-size: 0.9375rem; font-size: clamp(0.75rem, 19cqi, 0.9375rem); min-height: 1.4em; white-space: nowrap; }
 .serie.faite { border: 1.5px solid transparent; background: var(--surface); }
 .serie.actuelle { border: 2px solid var(--serie); }
 .saisie { background: var(--surface); border-radius: var(--rayon); padding: 0.875rem 0.75rem 0.375rem; display: grid; gap: 0.75rem; }
@@ -259,7 +263,7 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .valeur { display: grid; justify-items: center; }
 .valeur input, .valeur output { width: 100%; text-align: center; font-size: 2.25rem; line-height: 1.15; font-weight: 750; letter-spacing: -0.02em; border: 0; background: none; padding: 0; min-height: 2.75rem; }
 .valeur input { border-radius: 0.5rem; text-decoration: underline dotted var(--encre-2) 1.5px; text-underline-offset: 0.375rem; }
-.valeur input[aria-invalid] { color: var(--rouge); }
+.valeur input[aria-invalid] { color: var(--rouge-texte); }
 .raccourcis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.375rem; }
 .raccourcis.long { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .raccourcis button { min-height: 2.75rem; min-width: 2.75rem; border: 0; border-radius: 0.625rem; background: var(--creux); font-weight: 700; padding: 0; }
@@ -279,38 +283,34 @@ dialog.mouvement-grand { width: min(34rem, calc(100vw - 1.5rem)); }
 .muscles .principal::before { background: var(--serie); }
 .sans-3d .mouvement, .sans-3d .voir-3d { display: none; }
 
-/* Écrans peu hauts : le bouton « Valider » reste visible au-dessus du chrono. */
-@media (max-height: 780px) and (max-width: 739px) {
-  .exercice, .infos { gap: 0.5rem; }
-  .exercice h1 { font-size: 1.375rem; }
-  .mouvement { width: 5.5rem; height: 5.5rem; }
-  .serie { min-height: 3rem; }
-  .saisie { padding-top: 0.5rem; gap: 0.5rem; }
-  .reglage { grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem; }
-  .rond { width: 3.25rem; height: 3.25rem; }
-  .valeur input, .valeur output { font-size: 1.875rem; min-height: 2.25rem; }
-  .saisie .bouton.grand { min-height: 3.25rem; }
-}
+/* Écrans peu hauts (780 px à la taille de texte normale) : le bouton « Valider » reste visible au-dessus du chrono. */
+.court .exercice, .court .infos { gap: 0.5rem; }
+.court .exercice h1 { font-size: 1.375rem; }
+.court .mouvement { width: 5.5rem; height: 5.5rem; }
+.court .serie { min-height: 3rem; }
+.court .saisie { padding-top: 0.5rem; gap: 0.5rem; }
+.court .reglage { grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem; }
+.court .reglage .rond { width: 3.25rem; height: 3.25rem; }
+.court .valeur input, .court .valeur output { font-size: 1.875rem; min-height: 2.25rem; }
+.court .saisie .bouton.grand { min-height: 3.25rem; }
 
-/* Petits téléphones : même règle, avec encore moins de hauteur. */
-@media (max-height: 700px) and (max-width: 739px) {
-  #ecran:has(.seance-ecran) { gap: 0.5rem; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
-  .exercice, .infos { gap: 0.375rem; }
-  .exercice h1 { font-size: 1.25rem; line-height: 1.15; }
-  .exo-tete .discret { display: none; } /* « À la place de » : déjà dit par le lien « Revenir à » */
-  .derniere { font-size: 0.9375rem; line-height: 1.3; }
-  .mouvement { width: 4.25rem; height: 4.25rem; }
-  .reperes dd { font-size: 1rem; line-height: 1.3; }
-  .serie { min-height: 2.75rem; line-height: 1.25; }
-  .saisie { gap: 0.375rem; }
-  .reglage { grid-template-columns: 3rem minmax(0, 1fr) 3rem; }
-  .rond { width: 3rem; height: 3rem; }
-  .valeur { display: flex; align-items: baseline; justify-content: center; gap: 0.375rem; }
-  .valeur input, .valeur output { width: auto; min-width: 0; min-height: 0; }
-  .valeur input { width: 4.5rem; }
-  @supports (field-sizing: content) { .valeur input { field-sizing: content; width: auto; min-width: 2.75rem; } }
-  .saisie .bouton.grand { min-height: 3rem; }
-}
+/* Petits téléphones (700 px) : même règle, avec encore moins de hauteur. */
+.tres-court #ecran:has(.seance-ecran) { gap: 0.5rem; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
+.tres-court .exercice, .tres-court .infos { gap: 0.375rem; }
+.tres-court .exercice h1 { font-size: 1.25rem; line-height: 1.15; }
+.tres-court .exo-tete .discret { display: none; } /* « À la place de » : déjà dit par le lien « Revenir à » */
+.tres-court .derniere { font-size: 0.9375rem; line-height: 1.3; }
+.tres-court .mouvement { width: 4.25rem; height: 4.25rem; }
+.tres-court .reperes dd { font-size: 1rem; line-height: 1.3; }
+.tres-court .serie { min-height: 2.75rem; line-height: 1.25; }
+.tres-court .saisie { gap: 0.375rem; }
+.tres-court .reglage { grid-template-columns: 3rem minmax(0, 1fr) 3rem; }
+.tres-court .reglage .rond { width: 3rem; height: 3rem; }
+.tres-court .valeur { display: flex; align-items: baseline; justify-content: center; gap: 0.375rem; }
+.tres-court .valeur input, .tres-court .valeur output { width: auto; min-width: 0; min-height: 0; }
+.tres-court .valeur input { width: 4.5rem; }
+@supports (field-sizing: content) { .tres-court .valeur input { field-sizing: content; width: auto; min-width: 2.75rem; } }
+.tres-court .saisie .bouton.grand { min-height: 3rem; }
 
 /* ---------- Repas ---------- */
 .segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; background: var(--creux); border-radius: 0.75rem; padding: 0.25rem; }
@@ -402,7 +402,7 @@ tbody th { font-weight: 600; }
 .chrono-barre { position: absolute; inset: auto 0 0; height: 0.25rem; background: rgb(255 255 255 / 0.2); }
 .chrono-barre span { display: block; height: 100%; background: #fff; }
 #chrono.fini .chrono-texte strong { font-size: 1.25rem; }
-@media (max-width: 359px) { #chrono:not(.fini) #chrono-message { display: none; } } /* place pour « + 30 s » */
+.etroit #chrono:not(.fini) #chrono-message { display: none; } /* place pour « + 30 s » */
 
 #annonce {
   position: fixed; z-index: 3; left: 50%; bottom: calc(5rem + env(safe-area-inset-bottom)); transform: translate(-50%, 0.75rem);
@@ -426,89 +426,154 @@ dialog .duo, .pile { margin-top: 0.5rem; }
 .conflits span { color: var(--encre-2); font-size: 0.9375rem; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
+/* ---------- Très grand texte ----------
+   Moins de 20 rem de large : une seule colonne, et les marges cessent de grandir pour laisser la place au texte. */
+.serre #ecran { --cote: 14px; gap: 14px; }
+.serre .carte { padding: 14px; }
+.serre .pli summary { padding-inline: 14px; }
+.serre .pli-corps { padding: 0 14px 14px; }
+.serre .carte .pli summary, .serre .carte .pli-corps { padding-inline: 0; }
+.serre .bouton { padding: 10px 14px; }
+.serre h1 { font-size: min(1.625rem, 12vw); }
+.serre .duo, .serre .trio, .serre .jauges, .serre .segments, .serre .pesee, .serre .faits div { grid-template-columns: minmax(0, 1fr); }
+.serre .faits div { gap: 0; }
+.serre .ligne, .serre .affiche-jour, .serre .affiche-semaine, .serre .seance-tete, .serre .hausses li, .serre .aller .secondaire { flex-wrap: wrap; }
+.serre .ligne > :last-child { max-width: 100%; text-align: left; }
+.serre .affiche-semaine > :first-child { font-size: min(1.625rem, 10vw); }
+.serre .affiche-semaine { gap: 0 12px; }
+.serre .barre { width: 90px; height: 38px; }
+.serre .hausses li, .serre .aller .secondaire { gap: 0 12px; }
+.serre .seance-choix { flex-basis: auto; }
+.serre .case { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; }
+.serre .case-cote { grid-column: 2; white-space: normal; }
+.serre .jauge > p:first-child, .serre .reperes dd { white-space: normal; }
+.serre .jour { font-size: min(1rem, 7.5vw); }
+.serre .exercices li { display: grid; justify-items: start; }
+.serre .exo-tete { grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; }
+.serre .exercice h1 { font-size: min(1.375rem, 10vw); }
+.serre .mouvement { width: 84px; height: 84px; }
+.serre .mouvement svg { width: 18px; height: 18px; }
+.serre .reperes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.serre .series { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr)); gap: 6px; }
+.serre .serie { min-height: 44px; }
+.serre .saisie { padding: 14px; }
+.serre .saisie .reglage { grid-template-columns: 56px minmax(0, 1fr) 56px; }
+.serre .saisie .rond { width: 56px; height: 56px; font-size: 30px; }
+.serre .valeur { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; }
+.serre .valeur input, .serre .valeur output { width: auto; min-width: 0; min-height: 0; font-size: min(2.25rem, 13vw); }
+.serre .valeur input { width: 2.9em; min-height: 44px; }
+.serre .raccourcis { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; }
+.serre .raccourcis button { min-width: 0; }
+.serre .correction li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.serre .correction li > .discret { grid-area: 1 / 1; line-height: 44px; }
+.serre .correction li > .rond { grid-area: 1 / 2; width: 44px; height: 44px; font-size: 26px; }
+.serre .correction .champ-nu { grid-column: 1 / -1; }
+.serre .repas { padding: 14px; }
+.serre .aliments li { grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; }
+.serre .aliments li > .champ-boite { grid-column: 1 / -1; margin: 0; }
+.serre .aliments .rond { width: 48px; height: 48px; font-size: 26px; }
+.serre table { font-size: min(1rem, 4.8vw); }
+.serre thead th { font-size: 0.85em; }
+.serre .mesures th:first-child { width: 5.75em; }
+.serre dialog { padding: 14px; }
+.serre .mouvement-vue { margin-inline: 0; }
+
+/* La barre du bas grandit de 1,25 fois au plus, comme celle d'iOS : elle ne doit pas cacher l'écran. */
+#bas { --bas: min(1, 1.25 / var(--texte, 1)); }
+#onglets button { min-height: calc(3.375rem * var(--bas)); font-size: clamp(12px, calc(0.75rem * var(--bas)), max(12px, 3.5vw)); }
+#onglets svg { width: calc(1.5rem * var(--bas)); height: calc(1.5rem * var(--bas)); }
+.chrono-texte strong { font-size: calc(1.75rem * var(--bas)); }
+.chrono-texte span { font-size: calc(1rem * var(--bas)); }
+#chrono.fini .chrono-texte strong { font-size: calc(1.25rem * var(--bas)); }
+#chrono .bouton { min-height: calc(2.75rem * var(--bas)); font-size: calc(0.9375rem * var(--bas)); }
+.serre #chrono { gap: 10px; padding: 10px 14px 12px; }
+.serre #ecran { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.serre body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ---------- iPad : plein écran ----------
-   La hauteur minimale écarte les téléphones tournés à l'horizontale. */
+   La hauteur minimale écarte les téléphones tournés à l'horizontale.
+   Avec un très grand texte, l'iPad reprend la mise en page du téléphone. */
 @media (min-width: 740px) and (min-height: 500px) {
-  html { font-size: 17px; }
-  #ecran { --cote: 1.75rem; max-width: 80rem; gap: 1.25rem; padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
-  body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
-  #onglets { padding-inline: max(0.5rem, calc((100vw - 40rem) / 2)); }
-  #chrono { padding-inline: 1.75rem; }
-
-  .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-  .colonne { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
-
-  .affiche { padding-top: calc(1.75rem + env(safe-area-inset-top)); padding-bottom: 2rem; }
-  .affiche h1 { font-size: 2rem; }
-  .barre { width: 11rem; height: 4.7rem; }
-  .affiche-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: end; }
-  .affiche-corps > div { display: grid; gap: 0.375rem; }
-  .affiche-corps > div:only-child { grid-column: 1 / -1; }
-  .affiche .affiche-titre { font-size: 5rem; }
-  .affiche-corps .bouton { margin-top: 0.75rem; }
-
-  .corrections { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-  .liste.deux { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; }
-  .liste.deux .case:nth-child(2) { border-top: 0; }
-  .carte > .bouton { justify-self: start; width: auto; min-width: 16rem; }
-  .jours { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .segments { max-width: 34rem; width: 100%; }
-
-  /* Séances et menu : une carte par séance ou par repas. */
-  .groupe.tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; background: none; border-radius: 0; overflow: visible; align-items: start; }
-  .tuiles > * { background: var(--surface); border-radius: var(--rayon); border-top: 0; }
-  .tuiles .repas { height: 100%; align-content: start; padding: 1.125rem 1.25rem; }
-  .carte > .faits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-  .carte > .faits div { display: block; }
-  .force { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; }
-  .force li:nth-child(2) { border-top: 0; }
-
-  /* Séance : les infos à gauche, la saisie à droite. */
-  .seance-ecran { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 1.25rem 1.75rem; }
-  .seance-tete { grid-column: 1 / -1; }
-  .exercice { display: contents; }
-  .infos { grid-column: 1; gap: 1rem; align-content: start; }
-  .infos h1 { font-size: 2.25rem; }
-  .exo-tete { grid-template-columns: minmax(0, 1fr); }
-  .mouvement { width: 100%; height: clamp(12rem, 34vh, 24rem); }
-  .mouvement svg { right: 0.75rem; bottom: 0.75rem; width: 1.5rem; height: 1.5rem; }
-  .mouvement-vue { height: min(30rem, 50vh); }
-  .reperes dd { font-size: 1.25rem; }
-  .serie { min-height: 4.25rem; }
-  .serie strong { font-size: 1.125rem; }
-  .saisie, .conseil { grid-column: 2; grid-row: 2 / span 3; align-self: start; padding: 1.25rem; }
-  .conseil-texte { font-size: 1.75rem; }
-  .seance-ecran > nav, .seance-ecran > .groupe { grid-column: 1; align-self: start; }
+  html { font-size: calc(17px * var(--texte, 1)); }
+  html:not(.large) #ecran { max-width: none; }
 }
+.large #ecran { --cote: 1.75rem; max-width: 80rem; gap: 1.25rem; padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+.large body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
+.large #onglets { padding-inline: max(0.5rem, calc((100vw - 40rem) / 2)); }
+.large #chrono { padding-inline: 1.75rem; }
+
+.large .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.large .colonne { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+
+.large .affiche { padding-top: calc(1.75rem + env(safe-area-inset-top)); padding-bottom: 2rem; }
+.large .affiche-semaine > :first-child { font-size: 2rem; }
+.large .barre { width: 11rem; height: 4.7rem; }
+.large .affiche-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: end; }
+.large .affiche-corps > div { display: grid; gap: 0.375rem; }
+.large .affiche-corps > div:only-child { grid-column: 1 / -1; }
+.large .affiche .affiche-titre { font-size: 5rem; }
+.large .affiche-corps .bouton { margin-top: 0.75rem; }
+
+.large .corrections { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.large .liste.deux { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; }
+.large .liste.deux .case:nth-child(2) { border-top: 0; }
+.large .carte > .bouton { justify-self: start; width: auto; min-width: 16rem; }
+.large .segments { max-width: 34rem; width: 100%; }
+
+/* Séances et menu : une carte par séance ou par repas. */
+.large .groupe.tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; background: none; border-radius: 0; overflow: visible; align-items: start; }
+.large .tuiles > * { background: var(--surface); border-radius: var(--rayon); border-top: 0; }
+.large .tuiles .repas { height: 100%; align-content: start; padding: 1.125rem 1.25rem; }
+.large .carte > .faits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.large .carte > .faits div { display: block; }
+.large .force { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; }
+.large .force li:nth-child(2) { border-top: 0; }
+
+/* Séance : les infos à gauche, la saisie à droite. */
+.large .seance-ecran { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 1.25rem 1.75rem; }
+.large .seance-tete { grid-column: 1 / -1; }
+.large .exercice { display: contents; }
+.large .infos { grid-column: 1; gap: 1rem; align-content: start; }
+.large .infos h1 { font-size: 2.25rem; }
+.large .exo-tete { grid-template-columns: minmax(0, 1fr); }
+.large .mouvement { width: 100%; height: clamp(12rem, 34vh, 24rem); }
+.large .mouvement svg { right: 0.75rem; bottom: 0.75rem; width: 1.5rem; height: 1.5rem; }
+.large .mouvement-vue { height: min(30rem, 50vh); }
+.large .reperes dd { font-size: 1.25rem; }
+.large .serie { min-height: 4.25rem; }
+.large .serie strong { font-size: 1.125rem; font-size: clamp(0.75rem, 19cqi, 1.125rem); }
+.large .saisie, .large .conseil { grid-column: 2; grid-row: 2 / span 3; align-self: start; padding: 1.25rem; }
+.large .conseil-texte { font-size: 1.75rem; }
+.large .seance-ecran > nav, .large .seance-ecran > .groupe { grid-column: 1; align-self: start; }
 
 /* iPad à l'horizontale : onglets sur le côté, à hauteur de pouce. */
 @media (min-width: 1000px) and (min-height: 500px) and (orientation: landscape) {
-  :root { --rail: calc(6rem + env(safe-area-inset-left)); }
-  body { padding-left: var(--rail); }
-  #ecran { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
-  body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
-  #bas { display: contents; }
-  #onglets {
+  .large { --rail: calc(6rem + env(safe-area-inset-left)); }
+  .large body { padding-left: var(--rail); }
+  .large #ecran { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  .large body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+  .large #bas { display: contents; }
+  .large #onglets {
     position: fixed; z-index: 2; inset: 0 auto 0 0; width: var(--rail); grid-template-columns: 1fr; align-content: center; gap: 0.75rem;
     padding: 1rem 0.5rem 1rem calc(0.5rem + env(safe-area-inset-left)); border-top: 0; border-right: 1px solid var(--trait);
   }
-  #onglets button { min-height: 4.5rem; }
-  #onglets [aria-current] { background: var(--bleu-doux); }
-  #onglets svg { width: 1.75rem; height: 1.75rem; }
-  #chrono { position: fixed; z-index: 2; inset: auto 0 0 var(--rail); padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
-  #annonce { bottom: calc(2rem + env(safe-area-inset-bottom)); }
-  .force { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .force li:nth-child(3) { border-top: 0; }
+  .large #onglets button { min-height: 4.5rem; }
+  .large #onglets [aria-current] { background: var(--bleu-doux); }
+  .large #onglets svg { width: 1.75rem; height: 1.75rem; }
+  .large #chrono { position: fixed; z-index: 2; inset: auto 0 0 var(--rail); padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+  .large #annonce { bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  .large .force { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .large .force li:nth-child(3) { border-top: 0; }
 }
 
 /* Écran tactile : tout grandit avec la largeur, donc l'appli remplit l'écran
    même si Safari affiche le site avec un zoom réduit. */
 @media (min-width: 740px) and (min-height: 500px) and (any-pointer: coarse) {
-  html { font-size: clamp(17px, 1.35vw, 44px); }
-  #ecran { max-width: none; }
+  html { font-size: calc(clamp(17px, 1.35vw, 44px) * var(--texte, 1)); }
+  .large #ecran { max-width: none; }
 }
 @media (min-width: 740px) and (min-height: 500px) and (any-pointer: coarse) and (orientation: portrait) {
-  html { font-size: clamp(17px, 2.1vw, 44px); }
+  html { font-size: calc(clamp(17px, 2.1vw, 44px) * var(--texte, 1)); }
 }
