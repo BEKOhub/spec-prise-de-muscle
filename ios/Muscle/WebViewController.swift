@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// Un seul écran : l'appli web, avec trois services natifs (enregistrer, partager, alerte de repos).
+/// Un seul écran : l'appli web, avec quatre services natifs (enregistrer, partager, alerte de repos, écran allumé).
 final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
     private let storage = Storage()
     private var webView: WKWebView!
@@ -57,7 +57,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptM
     }
 
     // iOS a fermé la page pour libérer de la mémoire : on la rouvre avec le dernier suivi.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        UIApplication.shared.isIdleTimerDisabled = false // la page le redemande si une séance est en cours
+        load()
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         action.request.url?.scheme == BundleFiles.scheme ? .allow : .cancel
@@ -81,6 +84,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptM
             case "repos":
                 let date = (body["fin"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
                 await RestAlert.shared.schedule(at: date)
+            case "eveil":
+                // Pendant une séance : l'iPhone ne se verrouille pas tout seul.
+                UIApplication.shared.isIdleTimerDisabled = body["oui"] as? Bool ?? false
             default:
                 return (nil, "message inconnu")
             }

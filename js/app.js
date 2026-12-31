@@ -712,7 +712,7 @@ function viewWorkoutList() {
 
   return [
     h("header", { class: "titre" }, h("div", { class: "ligne" }, h("h1", {}, "Séances"),
-      h("button", { class: "bouton secondaire petit", id: "adapter", onclick: () => go("progres", { settings: true }) }, "Adapter")),
+      h("button", { class: "bouton secondaire petit", id: "adapter", onclick: () => go("seance", { settings: true }) }, "Adapter")),
     h("p", {}, intro), h("p", { class: "discret" }, `${PROGRAMS[workouts.length].name}. Repos : ${restDays(state.plan.days)}.`)),
     running && h("section", { class: "carte" }, h("h2", {}, `Semaine ${week} / ${WEEK_COUNT}`), weekPlan(week), h("p", { class: "discret" }, TEXTS.rir)),
     h("section", { class: "groupe tuiles" }, workouts.map((workout) => {
@@ -823,11 +823,29 @@ function viewSession(session) {
     return order.find((i) => !isFull(workout.exercises[i])) ?? null;
   };
 
+  // Machine prise : on choisit n'importe quel exercice de la séance.
+  const chooseSlot = async () => {
+    const slot = await openDialog({
+      title: "Aller à quel exercice ?", layout: "aller",
+      buttons: [
+        ...workout.exercises.map((e, i) => {
+          const [done, sets] = [slotSetCount(session, e.id), plannedSets(e, week)];
+          return {
+            value: i, id: `aller-${i}`, kind: `secondaire ${i === active.slot ? "ici" : ""}`,
+            label: [h("span", {}, currentExercise(session, e).name), h("small", {}, isFull(e) ? "Fait ✓" : done ? `${done} / ${sets} séries` : i === active.slot ? "En cours" : "À faire")],
+          };
+        }),
+        { label: "Fermer", value: null, kind: "lien" },
+      ],
+    });
+    if (slot !== null && slot !== state.active?.slot) moveTo(slot);
+  };
+
   return h("div", { class: "seance-ecran" },
     h("header", { class: "seance-tete" },
-      h("div", {},
-        h("p", { class: "discret" }, `${workout.name}, exercice ${active.slot + 1} / ${workout.exercises.length}`),
-        h("div", { class: "etapes", "aria-hidden": "true" }, workout.exercises.map((e, i) =>
+      h("button", { class: "seance-choix", id: "choisir-exercice", "aria-label": `${workout.name}, exercice ${active.slot + 1} sur ${workout.exercises.length}. Choisir un autre exercice`, onclick: chooseSlot },
+        h("span", { class: "discret" }, `${workout.name}, exercice ${active.slot + 1} / ${workout.exercises.length}`),
+        h("span", { class: "etapes" }, workout.exercises.map((e, i) =>
           h("span", { class: `${isFull(e) ? "pleine" : ""} ${i === active.slot ? "ici" : ""}` })))),
       h("button", { class: "bouton secondaire petit", id: "terminer", onclick: finishWorkout }, "Terminer")),
 
@@ -930,6 +948,7 @@ function viewSession(session) {
 }
 
 function viewWorkout() {
+  if (ui.settings) return viewSettings();
   const session = activeSession();
   if (!session) return viewWorkoutList();
   state.active ??= newActive();
@@ -1417,7 +1436,7 @@ function viewSettings() {
   showNeeds();
   return [
     h("header", { class: "titre ligne" }, h("h1", {}, "Réglages"),
-      h("button", { class: "bouton secondaire petit", id: "retour", onclick: () => { ui.settings = false; render({ top: true }); } }, "‹ Progrès")),
+      h("button", { class: "bouton secondaire petit", id: "retour", onclick: () => go(ui.tab) }, ui.tab === "seance" ? "‹ Séances" : "‹ Progrès")),
     columns(
       [
         h("section", { class: "carte" },
@@ -1460,6 +1479,7 @@ function viewSettings() {
 
 let buzzed = !(state.active?.restEndsAt > Date.now()); // ne vibre qu'une fois par repos
 const REST_VISIBLE_MS = 5 * 60 * 1000; // après la fin, le message reste 5 minutes au plus
+const REST_MORE = 30; // secondes ajoutées par « + 30 s »
 
 function renderTimer() {
   const box = $("chrono");
@@ -1471,6 +1491,10 @@ function renderTimer() {
   if (!box.firstChild) {
     box.append(
       h("div", { class: "chrono-texte", role: "timer" }, h("strong", { id: "chrono-temps" }), h("span", { id: "chrono-message" })),
+      h("button", {
+        class: "bouton petit", id: "chrono-plus", "aria-label": "30 secondes de repos en plus",
+        onclick: () => update((s) => { s.active.restEndsAt += REST_MORE * 1000; s.active.restSec += REST_MORE; }),
+      }, "+ 30 s"),
       h("button", { class: "bouton clair petit", id: "chrono-fin", onclick: () => update((s) => { s.active.restEndsAt = null; }) }),
       h("div", { class: "chrono-barre", "aria-hidden": "true" }, h("span", { id: "chrono-niveau" })));
   }
@@ -1479,6 +1503,7 @@ function renderTimer() {
   box.classList.toggle("fini", over);
   $("chrono-temps").textContent = over ? "C'est reparti" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   $("chrono-message").textContent = over ? "Repos terminé" : "Repos";
+  $("chrono-plus").hidden = over;
   $("chrono-fin").textContent = over ? "OK" : "Passer";
   $("chrono-niveau").style.width = `${restSec ? Math.min(Math.max(left / (restSec * 1000), 0), 1) * 100 : 0}%`;
   if (over && !buzzed) {
@@ -1496,6 +1521,27 @@ function syncRestAlert() {
   restAlert = end;
   native.rest(end);
 }
+
+// Écran allumé pendant une séance en cours, sur l'écran Séance. Après 10 min sans y toucher, il peut s'éteindre.
+const AWAKE_MS = 10 * 60 * 1000;
+let lastTouch = Date.now();
+let awake = false;
+let wakeLock = null;
+function syncAwake() {
+  const wanted = document.visibilityState === "visible" && ui.tab === "seance" && activeSession() !== null && Date.now() - lastTouch < AWAKE_MS;
+  if (wanted === awake) return;
+  awake = wanted;
+  if (native) {
+    native.awake(wanted);
+    return;
+  }
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+  if (!wanted) return;
+  // Le navigateur peut refuser (batterie faible, par exemple) : l'appli marche quand même.
+  navigator.wakeLock?.request("screen").then((lock) => { if (awake) wakeLock = lock; else lock.release(); }).catch(() => {});
+}
+document.addEventListener("pointerdown", () => { lastTouch = Date.now(); syncAwake(); }, { capture: true });
 
 /* ---------- Navigation et affichage ---------- */
 
@@ -1531,6 +1577,7 @@ function render({ top = false } = {}) {
   mountMove();
   renderTimer();
   syncRestAlert();
+  syncAwake();
   window.scrollTo(0, top ? 0 : position);
   // Pas les champs texte : sinon le clavier du téléphone resterait ouvert.
   const target = focused && $(focused);
@@ -1539,10 +1586,13 @@ function render({ top = false } = {}) {
 
 setInterval(() => {
   renderTimer();
+  syncAwake();
   if (document.visibilityState === "visible" && todayKey() !== shownDay) render();
 }, 250);
 
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") lastTouch = Date.now();
+  syncAwake();
   if (document.visibilityState === "visible" && todayKey() !== shownDay) render({ top: true });
 });
 

@@ -1,6 +1,8 @@
 # Audit UX / UI de HMuscle
 
-31 décembre 2026, version 1.1. Audit fait sur les vrais écrans de l'appli (téléphone et iPad, clair et sombre) avec des données d'exemple. Rien n'a été modifié dans l'appli.
+31 décembre 2026, version 1.1. Audit fait sur les vrais écrans de l'appli (téléphone et iPad, clair et sombre) avec des données d'exemple.
+
+> **Suivi :** le lot 1 (n° 4, 5, 7, 10 et 12) est fait dans la version 1.2. Le reste du document décrit la version 1.1.
 
 ## Verdict
 
@@ -83,7 +85,7 @@
 
 | Lot | Contenu | Pourquoi dans cet ordre |
 |---|---|---|
-| **1. À la salle** | 4, 5, 10, 7, 12 | Petites corrections, utiles dès la prochaine séance |
+| **1. À la salle (fait, version 1.2)** | 4, 5, 10, 7, 12 | Petites corrections, utiles dès la prochaine séance |
 | **2. Un suivi juste** | 2, 3, 9 | Le conseil sur les calories dépend de ces données |
 | **3. Pour tout le monde** | 1, 6, 17, 14 | À finir avant de donner l'appli à quelqu'un d'autre |
 | **4. Alléger** | 8, 11, 13, 15, 16 | Du confort, sans urgence |

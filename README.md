@@ -20,6 +20,7 @@ HTML, CSS et JavaScript simples. Aucune étape de build, aucun serveur. Une seul
 Le dossier `ios/` contient une vraie appli pour iPhone et iPad (iOS 17 ou plus). Elle embarque les mêmes fichiers que le site, copiés à la construction, et ajoute :
 
 - l'alerte de fin de repos, même quand l'iPhone est verrouillé ;
+- l'écran qui reste allumé pendant une séance (10 min au plus sans y toucher) ;
 - le suivi dans un fichier de l'appli (`Application Support/Suivi`), compris dans la sauvegarde de l'iPhone, au lieu du `localStorage` ;
 - l'export par la feuille de partage d'iOS.
 
@@ -58,7 +59,7 @@ Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
 
 Chaque exercice et chaque remplacement a son animation : en séance (toucher l'image pour l'agrandir) et dans la liste des séances (**Voir**). Les muscles principaux sont en bleu foncé, ceux qui aident en bleu clair.
 
-- Les 42 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
+- Les 46 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
 - Le moteur 3D est [three.js](https://threejs.org) 0.180.0 (licence MIT), copié tel quel dans `vendor/` : rien n'est chargé depuis un autre site, et tout marche hors ligne.
 - Sans 3D sur l'appareil, l'appli marche normalement et les boutons « Voir » disparaissent.
 
@@ -108,8 +109,9 @@ Les jours d'entraînement choisis dans **Réglages → Mon entraînement** donne
 | 4 | Push / Pull × 2, jambes comprises |
 | 3 | Corps entier × 3 |
 
-- À 6 jours : 6 exercices et environ 1 h par séance. L'avant des cuisses et les mollets sont en push, l'arrière des cuisses et les fessiers en pull. Chaque muscle travaille 2 à 3 fois par semaine, les épaules à chaque séance.
+- À 6 jours : 6 exercices en push, 7 en pull, 1 h à 1 h 15 par séance. L'avant des cuisses et les mollets sont en push, l'arrière des cuisses, les fessiers et les avant-bras en pull. Chaque muscle travaille 2 à 3 fois par semaine, les épaules à chaque séance.
 - Les semaines partent du jour de début : avec un départ le dimanche, le bilan tombe le samedi. Les semaines 1 à 5 évoluent comme dans la section 2.6 de la spec.
+- Avant-bras : un exercice à chaque pull, toujours en dernier, pour garder une bonne prise pendant les tirages.
 - **Muscle prioritaire** (épaules au départ) : 1 série de plus sur les exercices de ce muscle. **Rythme léger** : 1 série de moins partout, jamais sous 2.
 - Remplacer un exercice pour de bon : **Séances → Voir → Voir le remplacement → Toujours faire**.
 - Score des séances : vert si toutes sont faites, orange à partir de 60 %, rouge en dessous.
