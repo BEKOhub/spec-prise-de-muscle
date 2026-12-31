@@ -87,6 +87,7 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 | `SPEC-prise-de-muscle.md` | La spec d'origine |
 | `data/program.js` | Exercices, programmes, priorités, semaines |
 | `data/nutrition.js` | Aliments, menu, courses, compléments |
+| `docs/AUDIT-UX-UI.md` | Audit UX / UI : points forts, problèmes, plan |
 | `js/rules.js` | Règles de conseil, fonctions pures |
 | `js/store.js` | Enregistrement, export, import |
 | `js/chart.js` | Courbe du poids en SVG |
