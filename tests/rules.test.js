@@ -2,11 +2,11 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { DEFAULT_START, FORMER_START, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
-import { MEALS, SHOPPING, TARGETS, mealsFor, mealTotals, shoppingFor } from "../data/nutrition.js";
+import { DEFAULT_START, DEFAULT_TRAINING, FOCUS, FORMER_START, PROGRAMS, exerciseName, knownExerciseIds } from "../data/program.js";
+import { FOODS, KCAL_STEP, SUPPLEMENTS, alternativesTo, cookingFor, equivalent, menuFor, shoppingFor, totalsOf } from "../data/nutrition.js";
 import {
   addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey,
-  performancesOf, plannedSets, programPosition, proteinOk, repsInReserve, reviewWeek, toKey, weekDates,
+  performancesOf, plannedSets, programFor, programPosition, proteinOk, repsInReserve, reviewWeek, sessionMinutes, targetsFor, toKey, weekDates,
   weekScore, weightReview, workoutOfDay,
 } from "../js/rules.js";
 import { MOVES, MUSCLES } from "../data/moves.js";
@@ -16,7 +16,10 @@ import {
 } from "../js/store.js";
 
 const START = "2026-12-28"; // un lundi : les dates des tests se lisent plus facilement
-const ALL_MEALS = { matin: true, midi: true, collation: true, soir: true, nuit: true };
+const ALL_MEALS = { matin: true, midi: true, collation: true, soir: true };
+// Programme à 5 jours, du lundi au vendredi, sans muscle prioritaire.
+const FIVE = { ...DEFAULT_TRAINING, days: [1, 2, 3, 4, 5], focus: "aucune" };
+const WORKOUTS = programFor(FIVE, START);
 
 // Construit des journées : averages = { semaine: moyenne visée }, 3 pesées par semaine.
 function daysWith(averages, { followed = 7, weighings = 3 } = {}) {
@@ -58,19 +61,30 @@ describe("Calendrier", () => {
     assert.equal(isDateKey("2027-02-30"), false);
   });
 
-  test("départ un dimanche : 5 séances jusqu'au jeudi, repos, bilan le samedi", () => {
-    const done = [];
-    for (const [i, name] of ["Push A", "Pull A", "Legs", "Push B", "Pull B"].entries()) {
-      const today = addDays(DEFAULT_START, i);
-      const plan = workoutOfDay({ startDate: DEFAULT_START, today, workouts: WORKOUTS, sessions: done });
-      assert.equal(plan.workout.name, name);
-      assert.equal(plan.late, false);
-      done.push({ date: today, workoutId: plan.workout.id, completed: true, exercises: [] });
+  test("programme prévu : push / pull × 3, repos le lundi, bilan le samedi", () => {
+    const workouts = programFor(DEFAULT_TRAINING, DEFAULT_START);
+    const names = ["Push A", null, "Pull A", "Push B", "Pull B", "Push C", "Pull C"];
+    for (const week of [0, 1, 4]) {
+      const done = [];
+      names.forEach((name, i) => {
+        const today = addDays(DEFAULT_START, week * 7 + i);
+        const plan = workoutOfDay({ startDate: DEFAULT_START, today, workouts, sessions: done });
+        assert.equal(plan.workout?.name ?? null, name, today);
+        assert.equal(plan.late, false);
+        if (name) done.push({ date: today, workoutId: plan.workout.id, completed: true, exercises: [] });
+        else assert.equal(new Date(`${today}T12:00`).getDay(), 1, "le repos tombe un lundi");
+      });
     }
-    for (const today of ["2027-01-01", "2027-01-02"]) assert.equal(workoutOfDay({ startDate: DEFAULT_START, today, workouts: WORKOUTS, sessions: done }).status, "repos");
     assert.equal(reviewWeek(DEFAULT_START, "2027-01-01"), 0);
     assert.equal(reviewWeek(DEFAULT_START, "2027-01-02"), 1);
     assert.equal(programPosition(DEFAULT_START, "2027-01-03").week, 2);
+  });
+
+  test("changement en cours de semaine : les séances déjà faites comptent, la suite s'enchaîne", () => {
+    const workouts = programFor(DEFAULT_TRAINING, DEFAULT_START);
+    const sessions = ["push-a", "pull-a", "legs", "push-b"].map((workoutId, i) => ({ date: addDays(DEFAULT_START, i), workoutId, completed: true, exercises: [] }));
+    const plan = workoutOfDay({ startDate: DEFAULT_START, today: "2026-12-31", workouts, sessions });
+    assert.deepEqual([plan.workout.name, plan.late], ["Pull B", false]);
   });
 
   test("le bilan porte sur la semaine en cours le dernier jour, sinon sur la précédente", () => {
@@ -92,7 +106,7 @@ describe("Séance du jour", () => {
 
   const week1 = [["2026-12-28", "push-a"], ["2026-12-29", "pull-a"], ["2026-12-30", "legs"], ["2026-12-31", "push-b"], ["2027-01-01", "pull-b"]];
 
-  test("semaine type : push, pull, legs, push, pull, puis repos", () => {
+  test("5 jours : push, pull, legs, push, pull, puis repos", () => {
     const names = ["Push A", "Pull A", "Legs", "Push B", "Pull B"];
     week1.forEach(([date], i) => {
       assert.equal(on(date, week1.slice(0, i)).workout.name, names[i]);
@@ -138,69 +152,170 @@ describe("Séance du jour", () => {
 });
 
 describe("Programme", () => {
-  test("exercices, séries, reps et repos", () => {
-    const shape = WORKOUTS.map((w) => w.exercises.map((e) => `${e.sets}x${e.repMin}-${e.repMax}/${e.restSec}`).join(" "));
-    assert.deepEqual(shape, [
-      "4x6-10/150 3x8-12/120 3x12-15/90 4x12-20/60 3x10-15/75",
-      "4x8-12/120 4x8-12/120 3x12-20/75 3x10-15/75 3x10-15/60",
-      "4x6-10/150 3x8-12/150 4x10-15/90 3x8-12/120 3x12-15/90 4x10-15/60",
-      "4x8-12/150 3x8-12/120 4x12-20/60 3x10-15/75 3x10-15/60",
-      "4x8-12/120 3x8-12/120 3x8-12/120 3x10-15/75 3x10-15/60",
-    ]);
+  const DAYS = { 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: DEFAULT_TRAINING.days };
+  // Séries par semaine et nombre de séances où chaque muscle est travaillé.
+  const volume = (workouts) => {
+    const [sets, times] = [{}, {}];
+    for (const { exercises } of workouts) {
+      const seen = new Set();
+      for (const e of exercises) for (const m of MOVES[e.id].main) { sets[m] = (sets[m] ?? 0) + e.sets; seen.add(m); }
+      for (const m of seen) times[m] = (times[m] ?? 0) + 1;
+    }
+    return { sets, times };
+  };
+
+  test("le nombre de jours donne le programme, chaque jour choisi a sa séance", () => {
+    for (const [count, days] of Object.entries(DAYS)) {
+      for (const startDate of [START, DEFAULT_START, "2027-01-06"]) {
+        const workouts = programFor({ ...DEFAULT_TRAINING, days }, startDate);
+        assert.equal(workouts.length, Number(count));
+        const weekdays = workouts.map((w) => new Date(`${addDays(startDate, w.day)}T12:00`).getDay());
+        assert.deepEqual([...weekdays].sort(), days);
+        assert.deepEqual(workouts.map((w) => w.day), workouts.map((w) => w.day).sort((a, b) => a - b));
+      }
+    }
   });
 
-  test("chaque groupe de muscles a assez de séries dans la semaine", () => {
-    const total = {};
-    for (const { exercises } of WORKOUTS) for (const e of exercises) for (const m of MOVES[e.id].main) total[m] = (total[m] ?? 0) + e.sets;
-    assert.ok(total.pecs >= 12 && total.dos >= 12, JSON.stringify(total));
-    for (const muscle of ["epaules", "quadriceps", "ischios", "fessiers", "mollets", "biceps", "triceps", "abdos"]) assert.ok(total[muscle] >= 6, `${muscle} : ${total[muscle]}`);
+  test("6 jours : chaque muscle 2 à 3 fois, les épaules à chaque séance, un volume de débutant", () => {
+    const workouts = programFor(DEFAULT_TRAINING, DEFAULT_START);
+    const { sets, times } = volume(workouts);
+    for (const muscle of ["pecs", "dos", "quadriceps", "ischios", "biceps", "triceps", "mollets"]) {
+      assert.equal(times[muscle], 3, muscle);
+      assert.ok(sets[muscle] >= 9 && sets[muscle] <= 20, `${muscle} : ${sets[muscle]}`);
+    }
+    assert.ok(times.fessiers >= 2 && times.abdos >= 2);
+    assert.equal(times.epaules, 6);
+    for (const w of workouts) {
+      const legs = w.exercises.flatMap((e) => MOVES[e.id].main).filter((m) => ["quadriceps", "ischios", "mollets"].includes(m));
+      assert.deepEqual([...new Set(legs)].sort(), w.name.startsWith("Push") ? ["mollets", "quadriceps"] : ["ischios"], w.name);
+    }
+  });
+
+  test("6 jours : 60 à 75 min une fois lancé, moins en semaine 1", () => {
+    for (const w of programFor(DEFAULT_TRAINING, DEFAULT_START)) {
+      const [first, then] = [sessionMinutes(w, 1), sessionMinutes(w, 2)];
+      assert.ok(then >= 60 && then <= 75 && first < then, `${w.name} : ${first}, ${then}`);
+    }
+  });
+
+  test("tous les programmes : aucun muscle oublié, 75 min au plus, 5 ou 6 exercices", () => {
+    for (const days of Object.values(DAYS)) {
+      const workouts = programFor({ ...DEFAULT_TRAINING, days }, START);
+      const { sets } = volume(workouts);
+      for (const muscle of ["pecs", "dos", "epaules", "quadriceps", "ischios", "fessiers", "mollets", "biceps", "triceps", "abdos"]) assert.ok(sets[muscle] >= 3, `${days.length} jours, ${muscle}`);
+      for (const w of workouts) assert.ok(sessionMinutes(w, 2) <= 75 && [5, 6].includes(w.exercises.length), w.name);
+    }
+  });
+
+  test("priorité : 1 série de plus sur les bons exercices ; rythme léger : 1 de moins, jamais sous 2", () => {
+    const base = programFor({ ...DEFAULT_TRAINING, focus: "aucune" }, START);
+    for (const [focus, { ids }] of Object.entries(FOCUS)) {
+      let more = 0;
+      programFor({ ...DEFAULT_TRAINING, focus }, START).forEach((w, i) => w.exercises.forEach((e, k) => {
+        assert.equal(e.sets - base[i].exercises[k].sets, ids.includes(e.id) ? 1 : 0, `${focus}, ${e.id}`);
+        more += ids.includes(e.id) ? 1 : 0;
+      }));
+      assert.equal(more > 0, focus !== "aucune", focus);
+    }
+    programFor({ ...DEFAULT_TRAINING, focus: "aucune", rhythm: "leger" }, START).forEach((w, i) => w.exercises.forEach((e, k) => {
+      assert.equal(e.sets, base[i].exercises[k].sets - 1);
+      assert.equal(plannedSets(e, 1), 2);
+    }));
+  });
+
+  test("remplacer un exercice pour de bon, puis revenir", () => {
+    const find = (swaps) => programFor({ ...DEFAULT_TRAINING, swaps }, START).flatMap((w) => w.exercises).filter((e) => (e.planned ?? e.id) === "squat");
+    const [e] = find(["squat"]);
+    assert.deepEqual([e.id, e.name, e.gear, e.swapId, e.swapGear, e.sets, e.repMin], ["hack-squat", "Hack squat", "machine", "squat", "libre", 3, 6]);
+    assert.equal(find([])[0].id, "squat");
   });
 
   test("un remplacement n'est jamais déjà prévu dans la même séance", () => {
-    for (const { exercises } of WORKOUTS) {
-      const ids = exercises.map((e) => e.id);
-      const swaps = exercises.map((e) => e.swapId);
-      assert.equal(new Set([...ids, ...swaps]).size, ids.length + swaps.length);
-      for (const id of swaps) assert.notEqual(exerciseName(id), id);
+    for (const { workouts } of Object.values(PROGRAMS)) {
+      for (const { name, exercises } of workouts) {
+        const all = exercises.flatMap((e) => [e.id, e.swapId]);
+        assert.equal(new Set(all).size, all.length, name);
+        for (const id of all) assert.notEqual(exerciseName(id), id);
+      }
     }
   });
 });
 
 describe("Nutrition", () => {
-  test("les 5 repas donnent 2 840 kcal, 164 g de protéines, 355 g de glucides, 72 g de lipides", () => {
-    assert.deepEqual(mealTotals(0, ALL_MEALS), { kcal: 2840, prot: 164, gluc: 355, lip: 72 });
-    assert.deepEqual(mealTotals(0, {}), { kcal: 0, prot: 0, gluc: 0, lip: 0 });
+  const { profile } = defaultState();
+
+  test("cibles : 72 kg, 173 cm, 30 ans, 6 séances", () => {
+    assert.equal(Math.round(estimatedExpenditure(profile, 5)), 2567, "calcul de la spec");
+    const t = targetsFor(profile, 6);
+    assert.deepEqual([t.kcal.value, t.prot.value, t.gluc.value, t.lip.value], [2950, 160, 400, 80]);
+    assert.ok(targetsFor({ ...profile, sex: "femme" }, 6).kcal.value < t.kcal.value);
   });
 
-  test("les macros du menu tombent dans les zones correctes", () => {
-    const total = mealTotals(0);
-    for (const key of ["kcal", "prot", "gluc", "lip"]) {
-      assert.ok(total[key] >= TARGETS[key].min && total[key] <= TARGETS[key].max, key);
+  test("le menu conseillé : 2 940 kcal et 181 g de protéines, dans les zones correctes", () => {
+    const menu = menuFor();
+    assert.deepEqual(totalsOf(menu), { kcal: 2940, prot: 181, gluc: 357, lip: 82 });
+    assert.deepEqual(totalsOf(menu, {}), { kcal: 0, prot: 0, gluc: 0, lip: 0 });
+    const target = targetsFor(profile, 6);
+    for (const key of ["kcal", "prot", "gluc", "lip"]) assert.ok(totalsOf(menu)[key] >= target[key].min && totalsOf(menu)[key] <= target[key].max, key);
+  });
+
+  test("3 repas sur 4 suffisent toujours pour la zone des protéines", () => {
+    const { prot } = targetsFor(profile, 6);
+    for (const missing of Object.keys(ALL_MEALS)) assert.ok(totalsOf(menuFor(), { ...ALL_MEALS, [missing]: false }).prot >= prot.min - 5, missing);
+  });
+
+  test("les portions suivent le profil", () => {
+    for (const [heightCm, startWeightKg, sex, sessions] of [[160, 52, "femme", 3], [165, 60, "femme", 4], [173, 72, "homme", 6], [185, 90, "homme", 5], [195, 115, "homme", 6]]) {
+      const target = targetsFor({ heightCm, startWeightKg, sex, age: 28 }, sessions);
+      const total = totalsOf(menuFor({ kcal: target.kcal.value }));
+      assert.ok(Math.abs(total.kcal - target.kcal.value) <= 60, `${startWeightKg} kg : ${total.kcal} pour ${target.kcal.value}`);
+      assert.ok(total.prot >= target.prot.min, `${startWeightKg} kg : ${total.prot} g de protéines`);
     }
   });
 
-  test("un ajustement change l'avoine du menu et des courses", () => {
-    const oats = (kcal) => mealsFor(kcal)[0].items.find((i) => i.oats).qty;
-    const bought = (kcal) => shoppingFor(kcal).find((i) => i.oats).qty;
-    assert.deepEqual([-150, 0, 150, 300].map(oats), [40, 80, 120, 160]);
-    assert.deepEqual([-150, 0, 150, 300].map(bought), [280, 560, 840, 1120]);
-    assert.equal(mealTotals(150).kcal, 2990);
-    assert.equal(mealTotals(-150).kcal, 2690);
-    assert.equal(MEALS[0].kcal, 621, "les données de départ ne sont pas modifiées");
+  test("un ajustement change l'avoine du shake et des courses", () => {
+    const oats = (kcal) => menuFor({ adjustment: kcal }).at(-1).items.find((i) => i.food === "avoine").qty;
+    const bought = (kcal) => shoppingFor(menuFor({ adjustment: kcal })).find((i) => i.food === "avoine").qty;
+    assert.deepEqual([-150, 0, 150, 300].map(oats), [30, 70, 110, 150]);
+    assert.deepEqual([-150, 0, 150, 300].map(bought), [210, 490, 770, 1050]);
+    for (const n of [-1, 1, 2]) assert.equal(totalsOf(menuFor({ adjustment: n * KCAL_STEP })).kcal, 2940 + n * 150);
+    const noOats = menuFor({ custom: { soir: [{ food: "whey", qty: 1 }] }, adjustment: 150 }).at(-1).items;
+    assert.deepEqual(noOats, [{ food: "whey", qty: 1 }, { food: "avoine", qty: 40 }]);
+  });
+
+  test("le deuxième repas copie le déjeuner : une seule cuisine pour deux boîtes", () => {
+    assert.deepEqual(cookingFor(menuFor()), [{ food: "poulet", qty: 300 }, { food: "riz", qty: 200 }, { food: "legumes", qty: 400 }]);
+    const midi = [{ food: "dinde", qty: 150 }, { food: "pates", qty: 100 }];
+    assert.deepEqual(menuFor({ custom: { midi } })[2].items, midi);
+    assert.deepEqual(cookingFor(menuFor({ custom: { collation: midi } })), []);
   });
 
   test("les courses couvrent 7 jours de menu", () => {
-    const perDay = (name) => MEALS.flatMap((m) => m.items).filter((i) => i.name.includes(name)).reduce((t, i) => t + i.qty, 0);
-    const bought = (id) => SHOPPING.find((i) => i.id === id).qty;
-    assert.equal(perDay("dattes") * 7, bought("dattes"));
-    assert.equal(perDay("fraises") * 7, bought("fraises"));
-    assert.equal(perDay("légumes") * 7, bought("legumes"));
-    assert.equal(perDay("huile") * 7, bought("huile"));
-    assert.equal(perDay("viande") * 7, bought("viande-hachee"));
+    const menu = menuFor();
+    const perDay = (id) => menu.flatMap((m) => m.items).filter((i) => i.food === id).reduce((t, i) => t + i.qty, 0);
+    for (const { food, qty } of shoppingFor(menu)) assert.equal(qty, perDay(food) * 7, food);
+    assert.equal(shoppingFor(menu).find((i) => i.food === "poulet").qty, 2100);
   });
 
-  test("dépense estimée ≈ 2 570 kcal", () => {
-    assert.equal(Math.round(estimatedExpenditure({ heightCm: 173, startWeightKg: 72, age: 30 })), 2567);
+  test("changer d'aliment garde les protéines des viandes et les calories du reste", () => {
+    for (const [food, qty, key] of [["poulet", 150, "prot"], ["whey", 1, "prot"], ["riz", 100, "kcal"], ["lait", 400, "kcal"], ["huile", 15, "kcal"], ["avoine", 70, "kcal"]]) {
+      assert.ok(alternativesTo(food).length > 0, food);
+      const value = (item) => FOODS[item.food][key] * (FOODS[item.food].unit ? item.qty / 100 : item.qty);
+      for (const other of alternativesTo(food)) {
+        const item = equivalent({ food, qty }, other);
+        const step = value({ food: other, qty: FOODS[other].step });
+        assert.ok(Math.abs(value(item) - value({ food, qty })) <= step / 2 + 0.01, `${food} → ${other} : ${item.qty}`);
+      }
+    }
+  });
+
+  test("les calories des aliments collent à leurs macros", () => {
+    for (const [id, f] of Object.entries(FOODS)) assert.ok(Math.abs(f.prot * 4 + f.gluc * 4 + f.lip * 9 - f.kcal) <= Math.max(f.kcal * 0.12, 8), id);
+  });
+
+  test("compléments : chacun a un repas, la whey est dans le shake", () => {
+    for (const s of SUPPLEMENTS) assert.ok(ALL_MEALS[s.moment], s.id);
+    assert.ok(menuFor().at(-1).items.some((i) => i.food === "whey"));
   });
 });
 
@@ -327,11 +442,11 @@ describe("4.2 Exercices", () => {
 });
 
 describe("4.3 Score de la semaine", () => {
-  test("protéines OK : 4 repas sur 5, dont midi et soir", () => {
+  test("protéines OK : 3 repas sur 4", () => {
     const day = (...ids) => ({ meals: Object.fromEntries(Object.keys(ALL_MEALS).map((id) => [id, ids.includes(id)])) });
-    assert.equal(proteinOk(day("matin", "midi", "collation", "soir")), true);
-    assert.equal(proteinOk(day("matin", "midi", "collation", "nuit")), false);
-    assert.equal(proteinOk(day("midi", "soir", "nuit")), false);
+    assert.equal(proteinOk(day("matin", "midi", "soir")), true);
+    assert.equal(proteinOk(day("midi", "soir")), false);
+    assert.equal(proteinOk({ meals: { midi: true, soir: true, nuit: true } }), false, "un ancien repas ne compte pas");
     assert.equal(proteinOk(undefined), false);
   });
 
@@ -342,13 +457,19 @@ describe("4.3 Score de la semaine", () => {
         days[date] = { ...emptyDay(), sleepOk: i < nights, meals: i < proteinDays ? { ...ALL_MEALS } : {} };
       });
       const sessions = WORKOUTS.slice(0, sessionCount).map((w) => ({ date: addDays(START, w.day), workoutId: w.id, completed: true, exercises: [] }));
-      const s = weekScore({ startDate: START, days, sessions }, 1);
+      const s = weekScore({ startDate: START, days, sessions, goal: WORKOUTS.length }, 1);
       return [s.sessions.color, s.protein.color, s.sleep.color].join(" ");
     };
     assert.equal(score(5, 6, 5), "vert vert vert");
     assert.equal(score(4, 5, 4), "orange orange orange");
     assert.equal(score(3, 4, 3), "orange orange orange");
     assert.equal(score(2, 3, 2), "rouge rouge rouge");
+  });
+
+  test("le score des séances suit le nombre de jours choisi", () => {
+    const color = (count, goal) => weekScore({ startDate: START, days: {}, goal, sessions: Array.from({ length: count }, (_, i) => ({ date: addDays(START, i), workoutId: "push-a", completed: true, exercises: [] })) }, 1).sessions.color;
+    assert.deepEqual([6, 5, 4, 3].map((n) => color(n, 6)), ["vert", "orange", "orange", "rouge"]);
+    assert.deepEqual([3, 2, 1].map((n) => color(n, 3)), ["vert", "orange", "rouge"]);
   });
 });
 
@@ -396,7 +517,19 @@ describe("Données", () => {
       measurements: [{ date: "2026-12-28", armCm: null, chestCm: null, waistCm: null, thighCm: null }],
     };
     const state = importText(JSON.stringify(example));
-    for (const key of ["days", "sessions", "measurements", "kcalAdjustment"]) assert.deepEqual(state[key], example[key]);
+    for (const key of ["sessions", "measurements", "kcalAdjustment"]) assert.deepEqual(state[key], example[key]);
+    assert.deepEqual(state.days["2026-12-28"], { ...emptyDay(), weightKg: 72, meals: { ...ALL_MEALS, collation: false }, creatine: true, water: true, sleepOk: true });
+    assert.deepEqual(state.plan, defaultState().plan, "pas de réglages dans le fichier : ceux prévus");
+  });
+
+  test("réglages : gardés tels quels s'ils sont valides, sinon ceux prévus", () => {
+    const read = (plan) => importText(JSON.stringify({ version: 1, days: {}, sessions: [], plan })).plan;
+    const own = { days: [1, 3, 5], focus: "dos", rhythm: "leger", swaps: ["squat"], supplements: ["zinc"], menu: { midi: [{ food: "thon", qty: 140 }], soir: [] } };
+    assert.deepEqual(read(own), own);
+    const base = defaultState().plan;
+    assert.deepEqual(read({ days: [1], focus: "constructor", rhythm: 3, swaps: "x", supplements: null, menu: [] }), base);
+    assert.deepEqual(read({ days: [0, 1, 2, 3, 4, 5, 6] }).days, base.days, "au moins 1 jour de repos");
+    assert.deepEqual(read({ menu: { midi: [{ food: "toString", qty: 1 }, { food: "riz", qty: -5 }, { food: "riz", qty: 90 }, { food: "riz", qty: 80 }], autre: [] } }).menu, { midi: [{ food: "riz", qty: 90 }] });
   });
 
   test("date de début : l'ancienne date prévue suit la nouvelle, une date choisie est gardée", () => {
@@ -458,7 +591,7 @@ describe("Fusion de deux appareils", () => {
     s.measurements = [{ date: "2027-01-11", armCm: 34, chestCm: null, waistCm: null, thighCm: null }];
   });
   const tablet = () => device((s) => {
-    s.days["2027-01-04"] = dayWith((d) => { d.meals.soir = true; d.meals.nuit = true; d.water = true; });
+    s.days["2027-01-04"] = dayWith((d) => { d.meals.soir = true; d.water = true; });
     s.days["2027-01-06"] = dayWith((d) => { d.weightKg = 73; });
     s.sessions = [session("2026-12-28", "push-a", bench4(8, 8, 8))];
     s.measurements = [{ date: "2027-01-12", armCm: null, chestCm: null, waistCm: 80, thighCm: null }];
@@ -470,7 +603,7 @@ describe("Fusion de deux appareils", () => {
     assert.deepEqual(changed, { days: 2, sessions: 2 });
     assert.deepEqual(state.sessions.map((s) => `${s.date} ${s.workoutId}`), ["2026-12-28 push-a", "2027-01-04 push-a", "2027-01-05 legs"]);
     assert.deepEqual(state.days["2027-01-04"], {
-      weightKg: 72.8, meals: { matin: false, midi: true, collation: false, soir: true, nuit: true }, creatine: true, water: true, sleepOk: false,
+      weightKg: 72.8, meals: { matin: false, midi: true, collation: false, soir: true }, creatine: true, morningPills: false, noonPills: false, water: true, sleepOk: false,
     });
     assert.equal(state.days["2027-01-05"].sleepOk, true);
     assert.equal(state.days["2027-01-06"].weightKg, 73);
@@ -558,6 +691,15 @@ describe("Fusion de deux appareils", () => {
     assert.equal(mergeStates(aged, defaultState()).state.profile.age, 27);
     assert.deepEqual(mergeStates(defaultState(), aged).conflicts, []);
     assert.deepEqual(mergeStates(device(() => {}), aged).conflicts, [{ type: "profil", key: "age", here: 30, file: 27 }]);
+  });
+
+  test("réglages différents : conflit par réglage ; profil non confirmé : ceux de l'autre", () => {
+    const own = device((s) => { s.plan.days = [1, 3, 5]; s.plan.menu = { soir: [{ food: "whey", qty: 2 }] }; });
+    const { state, conflicts } = mergeStates(device(() => {}), own, "file");
+    assert.deepEqual(conflicts.map((c) => [c.type, c.key]), [["reglage", "days"], ["reglage", "menu"]]);
+    assert.deepEqual(state.plan, own.plan);
+    assert.deepEqual(mergeStates(device(() => {}), own).state.plan, defaultState().plan);
+    assert.deepEqual(mergeStates(defaultState(), own).state.plan, own.plan);
   });
 
   test("la liste de courses reste propre à chaque appareil", () => {

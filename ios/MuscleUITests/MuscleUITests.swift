@@ -15,8 +15,11 @@ final class MuscleUITests: XCTestCase {
             let day = DateFormatter()
             day.locale = Locale(identifier: "en_US_POSIX")
             day.dateFormat = "yyyy-MM-dd"
+            // Le jour de repos est hier : quel que soit le jour du test, il y a une séance aujourd'hui.
+            let today = Calendar(identifier: .gregorian).component(.weekday, from: Date()) - 1 // 0 = dimanche
+            let training = (0...6).filter { $0 != (today + 6) % 7 }
             app.launchEnvironment["MUSCLE_DONNEES"] = """
-            {"version":1,"days":{},"sessions":[],"profile":{"startDate":"\(day.string(from: Date()))","startChosen":true,"confirmed":true}}
+            {"version":1,"days":{},"sessions":[],"plan":{"days":\(training)},"profile":{"startDate":"\(day.string(from: Date()))","startChosen":true,"confirmed":true}}
             """
         }
         app.launch()

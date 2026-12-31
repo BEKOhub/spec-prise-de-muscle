@@ -1,12 +1,16 @@
 // Navigation et écrans.
 
-import { DEFAULT_START, GEAR, TARGET_GAIN, TEXTS, WEEKS, WEEK_COUNT, WORKOUTS, exerciseName, knownExerciseIds } from "../data/program.js";
+import {
+  DEFAULT_START, FOCUS, GEAR, PROGRAMS, RHYTHMS, TARGET_GAIN, TEXTS, TRAINING_DAYS, WEEKS, WEEK_COUNT, exerciseName, knownExerciseIds, workoutNamed,
+} from "../data/program.js";
 import { MOVES, MUSCLES } from "../data/moves.js";
-import { NOTES, SUPPLEMENTS, SUPPLEMENT_NOTES, SWAPS, STEP, TARGETS, mealTotals, mealsFor, shoppingFor } from "../data/nutrition.js";
+import {
+  FOODS, GROUPS, NOTES, SUPPLEMENTS, SUPPLEMENT_NOTES, alternativesTo, cookingFor, equivalent, menuFor, shoppingFor, totalsOf,
+} from "../data/nutrition.js";
 import {
   FOLLOW_MENU, MIN_WEIGHINGS, addDays, adviceFor, comparePerformances, endDate, estimatedExpenditure, followedDays, goodNights, hasImproved,
-  performancesOf, plannedSets, programPosition, repsInReserve, reviewWeek, sessionsOfWeek, slotEntries, slotSetCount,
-  toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
+  performancesOf, plannedSets, programFor, programPosition, repsInReserve, reviewWeek, sessionMinutes, sessionsOfWeek, slotEntries, slotSetCount,
+  targetsFor, toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
 } from "./rules.js";
 import {
   LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, isBlank, loadState, mergeStates, newActive, saveState,
@@ -19,10 +23,10 @@ const todayKey = () => toKey(new Date());
 const native = globalThis.muscleNative ?? null; // présent dans l'appli iOS seulement (ios/Muscle/pont.js)
 let { state, problem } = loadState();
 let shownDay = todayKey();
-const ui = { tab: "aujourdhui", food: "menu", settings: false, open: new Set(), kgError: false };
+const ui = { tab: "aujourdhui", food: "menu", editMeal: null, settings: false, open: new Set(), kgError: false };
 
 // Sur iPad il y a la place : le détail des séances est ouvert d'office.
-if (matchMedia("(min-width: 740px) and (min-height: 500px)").matches) WORKOUTS.forEach((workout) => ui.open.add(`seance-${workout.id}`));
+if (matchMedia("(min-width: 740px) and (min-height: 500px)").matches) Object.values(PROGRAMS).flatMap((p) => p.workouts).forEach((workout) => ui.open.add(`seance-${workout.id}`));
 
 /* ---------- Outils ---------- */
 
@@ -30,7 +34,7 @@ if (matchMedia("(min-width: 740px) and (min-height: 500px)").matches) WORKOUTS.f
 const nbsp = (text) => text
   .replace(/ (?=[:;?!%»×])/g, "\u00a0")
   .replace(/« /g, "«\u00a0")
-  .replace(/(?<=\d) (?=(?:kcal|kg|g|L|cm|h|min|reps?)(?![\p{L}\d]))/gu, "\u00a0");
+  .replace(/(?<=\d) (?=(?:kcal|kg|mg|µg|g|ml|L|cm|h|min|reps?|séries?)(?![\p{L}\d]))/gu, "\u00a0");
 
 // Crée un élément. Le texte passe toujours par des nœuds texte : rien n'est interprété comme du HTML.
 function h(tag, props = {}, ...children) {
@@ -53,6 +57,8 @@ const restText = (seconds) => {
   const [min, sec] = [Math.floor(seconds / 60), seconds % 60];
   return min ? `${min} min${sec ? ` ${sec}` : ""}` : `${sec} s`;
 };
+
+const durationText = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}` : ""}`);
 
 function save() {
   if (!saveState(state)) problem = "stockage";
@@ -109,6 +115,29 @@ function ask({ title, text, ok, danger = false }) {
   });
 }
 
+/* ---------- Programme et repas de la personne ---------- */
+
+const program = () => programFor(state.plan, state.profile.startDate);
+const targets = () => targetsFor(state.profile, state.plan.days.length);
+const menu = (adjustment = state.kcalAdjustment) => menuFor({ kcal: targets().kcal.value, custom: state.plan.menu, adjustment });
+
+const amount = (qty, unit) => {
+  if ((unit === "g" || unit === "ml") && qty >= 1000) return `${fr(qty / 1000, 2)} ${unit === "g" ? "kg" : "L"}`;
+  return unit ? `${fr(qty, 0)} ${unit}` : fr(qty, 1);
+};
+// « 150 g de blanc de poulet », « 3 œufs », « 1 dose de whey ».
+const foodText = ({ food, qty }) => {
+  const { of, unit } = FOODS[food];
+  return `${amount(qty, unit)} ${Array.isArray(of) ? of[qty >= 2 ? 1 : 0] : of}`;
+};
+
+const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+const small = (text) => text[0].toLowerCase() + text.slice(1);
+const listText = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} et ${items.at(-1)}` : items.join(""));
+const restDays = (days) => listText(WEEK_ORDER.filter((d) => !days.includes(d)).map((d) => WEEKDAYS[d]));
+
 /* ---------- Mouvement 3D ---------- */
 
 const movie = h("canvas", { role: "img" }); // une seule image 3D, déplacée là où il faut
@@ -143,7 +172,8 @@ function mountMove() {
   player.show(id);
 }
 
-function openMove(id, swapId) {
+// planned : propose aussi de garder le remplacement pour de bon, à la place de cet exercice du programme.
+function openMove(id, swapId, planned = null) {
   let shown = id;
   let grab = null;
   const view = h("div", {
@@ -161,9 +191,13 @@ function openMove(id, swapId) {
   const facts = h("ul", { class: "muscles" });
   const pause = h("button", { class: "bouton secondaire", id: "mouvement-pause", onclick: () => { player.playing = !player.playing; fill(); } });
   const other = h("button", { class: "bouton lien", id: "mouvement-autre", onclick: () => { shown = shown === id ? swapId : id; fill(); } });
+  const always = h("button", {
+    class: "bouton lien", id: "mouvement-toujours",
+    onclick: () => { dialog.close(); changePlan((plan) => { plan.swaps = plan.swaps.includes(planned) ? plan.swaps.filter((x) => x !== planned) : [...plan.swaps, planned]; }); },
+  });
   const dialog = h("dialog", { class: "mouvement-grand", "aria-labelledby": "question" },
     title, view, h("p", { class: "discret" }, "Fais glisser le doigt sur l'image pour tourner autour."), facts,
-    h("div", { class: "duo" }, pause, h("button", { class: "bouton", id: "mouvement-fermer", onclick: () => dialog.close() }, "Fermer")), other);
+    h("div", { class: "duo" }, pause, h("button", { class: "bouton", id: "mouvement-fermer", onclick: () => dialog.close() }, "Fermer")), other, planned && always);
 
   function fill() {
     const { main, also = [] } = MOVES[shown];
@@ -175,6 +209,8 @@ function openMove(id, swapId) {
       ...(also.length ? [h("li", {}, h("strong", {}, "Aide : "), names(also))] : []));
     pause.textContent = player?.playing === false ? "Lire" : "Pause";
     other.textContent = nbsp(shown === id ? `Voir le remplacement : ${exerciseName(swapId)}` : `Revenir à : ${exerciseName(id)}`);
+    always.hidden = shown === id;
+    always.textContent = nbsp(`Toujours faire : ${exerciseName(swapId)}`);
     mountMove();
   }
   const before = player?.playing;
@@ -267,10 +303,10 @@ function barbell(week) {
 /* ---------- Données de la séance en cours ---------- */
 
 const activeSession = () => state.sessions.findLast((session) => !session.completed) ?? null;
-const workoutById = (id) => WORKOUTS.find((workout) => workout.id === id);
+const workoutById = (id) => program().find((workout) => workout.id === id) ?? workoutNamed(id);
 const weekOf = (date) => Math.max(programPosition(state.profile.startDate, date).week, 1);
 const history = (id, except = null) =>
-  performancesOf(id, { sessions: state.sessions, workouts: WORKOUTS, startDate: state.profile.startDate, except });
+  performancesOf(id, { sessions: state.sessions, workouts: program(), startDate: state.profile.startDate, except });
 
 function setsText(sets) {
   const groups = [];
@@ -329,7 +365,7 @@ const dayName = (offset) => longDate(addDays(state.profile.startDate, offset)).s
 function todayPoster(today, position) {
   const { startDate } = state.profile;
   const running = activeSession();
-  const plan = workoutOfDay({ startDate, today, sessions: state.sessions, workouts: WORKOUTS });
+  const plan = workoutOfDay({ startDate, today, sessions: state.sessions, workouts: program() });
   const lastDay = position.dayIndex === 6;
 
   let body;
@@ -347,7 +383,7 @@ function todayPoster(today, position) {
       h("div", {},
         h("p", { class: "affiche-titre" }, workout.name),
         h("p", {}, `${workout.focus}.`),
-        h("p", {}, `${workout.duration}, ${workout.exercises.length} exercices`),
+        h("p", {}, `Environ ${durationText(sessionMinutes(workout, position.week))}, ${workout.exercises.length} exercices`),
         plan.late && h("p", {}, `Prévue ${dayName(workout.day)}, décalée à aujourd'hui.`),
         today.endsWith("-01-01") && h("p", {}, TEXTS.holiday)),
       h("div", {},
@@ -357,7 +393,7 @@ function todayPoster(today, position) {
   } else if (plan.status === "fait") {
     body = h("div", {},
       h("p", { class: "affiche-titre" }, `${plan.workout?.name ?? "Séance"} : fait ✓`),
-      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : `Les ${WORKOUTS.length} séances de la semaine sont faites.`));
+      h("p", {}, plan.next ? `Prochaine séance : ${plan.next.name}.` : `Les ${state.plan.days.length} séances de la semaine sont faites.`));
   } else {
     body = h("div", {},
       h("p", { class: "affiche-titre" }, "Repos"),
@@ -370,13 +406,59 @@ function todayPoster(today, position) {
     h("div", { class: "affiche-corps" }, body));
 }
 
-function profileFields(prefix) {
-  const set = (key) => (value) => { state.profile[key] = value; };
+function profileFields(prefix, onsaved = () => {}) {
+  const set = (key) => (value) => { state.profile[key] = value; onsaved(); };
   const { age, heightCm, startWeightKg } = state.profile;
   return h("div", { class: "trio" },
     numberField({ id: `${prefix}-age`, label: "Âge", unit: "ans", value: age, limits: LIMITS.age, onsave: set("age") }),
     numberField({ id: `${prefix}-taille`, label: "Taille", unit: "cm", value: heightCm, limits: LIMITS.heightCm, onsave: set("heightCm") }),
-    numberField({ id: `${prefix}-poids`, label: "Poids de départ", unit: "kg", value: startWeightKg, limits: LIMITS.weightKg, onsave: set("startWeightKg") }));
+    numberField({ id: `${prefix}-poids`, label: "Poids de départ", unit: "kg", value: startWeightKg, limits: LIMITS.weightKg, onsave: set("startWeightKg") }),
+    selectField({ id: `${prefix}-sexe`, label: "Sexe", value: state.profile.sex, options: [["homme", "Homme"], ["femme", "Femme"]], onpick: (value) => update((s) => { s.profile.sex = value; }) }));
+}
+
+function selectField({ id, label, value, options, onpick }) {
+  return h("div", { class: "champ" }, h("label", { for: id }, label), h("span", { class: "champ-boite" },
+    h("select", { id, onchange: (event) => onpick(event.target.value) },
+      options.map(([key, name]) => h("option", { value: key, selected: key === value }, name)))));
+}
+
+// Une séance en cours garde ses exercices : le programme ne change pas pendant ce temps.
+function changePlan(change) {
+  if (activeSession()) {
+    toast("Termine d'abord ta séance en cours.");
+    render();
+    return;
+  }
+  update((s) => change(s.plan));
+}
+
+// Les 3 réglages de l'entraînement : jours, muscle prioritaire, rythme.
+function trainingFields(prefix) {
+  const { days, focus, rhythm } = state.plan;
+  const toggle = (d) => () => {
+    const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b);
+    if (next.length < TRAINING_DAYS.min) toast(`Garde au moins ${TRAINING_DAYS.min} jours d'entraînement.`);
+    else if (next.length > TRAINING_DAYS.max) toast("Garde au moins 1 jour de repos par semaine.");
+    else changePlan((plan) => { plan.days = next; });
+  };
+  return [
+    h("fieldset", { class: "choix" },
+      h("legend", {}, "Tes jours d'entraînement"),
+      h("div", { class: "jours" }, WEEK_ORDER.map((d) => h("button", {
+        class: "jour", type: "button", id: `${prefix}-jour-${d}`, "aria-pressed": String(days.includes(d)), "aria-label": capital(WEEKDAYS[d]), onclick: toggle(d),
+      }, capital(WEEKDAYS[d].slice(0, 3))))),
+      h("p", { class: "discret" }, `${days.length} séances : ${PROGRAMS[days.length].name}. Repos : ${restDays(days)}.`)),
+    h("div", { class: "duo" },
+      selectField({
+        id: `${prefix}-priorite`, label: "Muscle prioritaire", value: focus, options: Object.entries(FOCUS).map(([id, { name }]) => [id, name]),
+        onpick: (value) => changePlan((plan) => { plan.focus = value; }),
+      }),
+      selectField({
+        id: `${prefix}-rythme`, label: "Rythme", value: rhythm, options: Object.entries(RHYTHMS).map(([id, { name }]) => [id, name]),
+        onpick: (value) => changePlan((plan) => { plan.rhythm = value; }),
+      })),
+    h("p", { class: "discret" }, `${FOCUS[focus].ids.length ? "Priorité : 1 série de plus sur les exercices de ce muscle. " : ""}Léger : 1 série de moins partout.`),
+  ];
 }
 
 function healthChoice(prefix) {
@@ -397,8 +479,9 @@ function welcomeCard() {
   if (state.profile.confirmed) return null;
   return h("section", { class: "carte" },
     h("h2", {}, "Vérifie ton profil"),
-    h("p", { class: "discret" }, `Programme prévu pour une salle équipée, ${WORKOUTS.length} séances par semaine, niveau débutant à intermédiaire.`),
+    h("p", { class: "discret" }, "Le programme et les repas s'adaptent à toi. Tu peux tout changer plus tard dans Réglages."),
     profileFields("accueil"),
+    trainingFields("accueil"),
     healthChoice("accueil"),
     h("button", { class: "bouton", id: "confirmer", onclick: () => update((s) => { s.profile.confirmed = true; }) }, "C'est bon"));
 }
@@ -418,13 +501,15 @@ function bar(ratio) {
 
 function todayMeals(today) {
   const { meals } = day(today);
-  const total = mealTotals(state.kcalAdjustment, meals);
+  const target = targets();
+  const list = menu();
+  const total = totalsOf(list, meals);
   return h("section", { class: "carte" },
     h("h2", {}, "Repas"),
     h("div", { class: "duo jauges" },
-      meter("Calories", total.kcal, TARGETS.kcal.value + state.kcalAdjustment, "kcal"),
-      meter("Protéines", total.prot, TARGETS.prot.value, "g")),
-    h("div", { class: "liste" }, mealsFor(state.kcalAdjustment).map((meal) => checkRow({
+      meter("Calories", total.kcal, target.kcal.value + state.kcalAdjustment, "kcal"),
+      meter("Protéines", total.prot, target.prot.value, "g")),
+    h("div", { class: "liste" }, list.map((meal) => checkRow({
       id: `repas-${meal.id}`, checked: meals[meal.id], title: meal.name, side: `${meal.kcal} kcal`,
       detail: `${meal.prot} g de protéines`,
       onchange: (event) => update(() => editDay(today, (d) => { d.meals[meal.id] = event.target.checked; })),
@@ -436,11 +521,15 @@ function todayHabits(today) {
     id: `case-${key}`, checked: day(today)[key], title, detail,
     onchange: (event) => update(() => editDay(today, (d) => { d[key] = event.target.checked; })),
   });
+  const pillsAt = (moment) => SUPPLEMENTS.filter((s) => s.moment === moment && state.plan.supplements.includes(s.id)).map((s) => s.name);
+  const [morning, noon] = [pillsAt("matin"), pillsAt("midi")];
   return h("section", { class: "carte" },
     h("h2", {}, "À ne pas oublier"),
     h("div", { class: "liste" },
-      row("creatine", "Créatine", "3 à 5 g"),
-      row("water", "Eau", `${fr(TARGETS.water.value)} L dans la journée`),
+      morning.length > 0 && row("morningPills", "Compléments du matin", capital(listText(morning.map(small)))),
+      noon.length > 0 && row("noonPills", `${listText(noon)} à midi`, "Avec le déjeuner"),
+      pillsAt("soir").length > 0 && row("creatine", "Créatine", "3 à 5 g, dans le shake du soir"),
+      row("water", "Eau", `${fr(targets().water.value)} L dans la journée`),
       row("sleepOk", "Sommeil", "7 h ou plus la nuit dernière")));
 }
 
@@ -469,8 +558,8 @@ function todayWeight(today, position) {
 
 function exportReminder() {
   return h("section", { class: "carte" },
-    h("h2", {}, "La semaine est finie"),
-    h("p", {}, `Regarde ton bilan, puis exporte tes données : si ${native ? "l'appli est supprimée" : "le navigateur est effacé"}, ton suivi l'est aussi.`),
+    h("h2", {}, "Fin de semaine"),
+    h("p", {}, `Après ta séance, regarde ton bilan, puis exporte tes données : si ${native ? "l'appli est supprimée" : "le navigateur est effacé"}, ton suivi l'est aussi.`),
     h("div", { class: "duo" },
       h("button", { class: "bouton", id: "voir-bilan", onclick: () => go("progres") }, "Voir le bilan"),
       h("button", { class: "bouton secondaire", id: "rappel-export", onclick: exportData }, "Exporter")));
@@ -503,7 +592,7 @@ function viewToday() {
         h("p", { class: "affiche-date" }, longDate(today)),
         h("div", { class: "affiche-semaine" },
           h("h1", {}, position.daysLeft === 1 ? "C'est demain" : `Plus que ${position.daysLeft} jours`), barbell(0)),
-        h("p", {}, `Début ${longDate(startDate)} avec la séance ${WORKOUTS[0].name}.`),
+        h("p", {}, `Première séance ${longDate(addDays(startDate, program()[0].day))} : ${program()[0].name}.`),
         h("p", {}, "D'ici là, fais les courses de la première semaine.")),
       installCard(),
       columns(welcomeCard(), shoppingCard({ wide: state.profile.confirmed })),
@@ -557,17 +646,39 @@ function finalReview(today) {
       h("section", { class: "carte" },
         h("h2", {}, "Régularité"),
         h("dl", { class: "faits" },
-          h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * WORKOUTS.length}`)),
+          h("div", {}, h("dt", {}, "Séances"), h("dd", {}, `${total((w) => sessionsOfWeek(state.sessions, startDate, w).length)} / ${WEEK_COUNT * state.plan.days.length}`)),
           h("div", {}, h("dt", {}, "Jours avec protéines OK"), h("dd", {}, `${total((w) => followedDays(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)),
           h("div", {}, h("dt", {}, "Nuits de 7 h ou plus"), h("dd", {}, `${total((w) => goodNights(state.days, startDate, w))} / ${WEEK_COUNT * 7}`)))),
     ], [
+      h("section", { class: "carte" },
+        h("h2", {}, "Et maintenant ?"),
+        h("p", {}, "Tu peux repartir pour 5 semaines. Ton historique, tes charges et tes réglages restent."),
+        h("button", { class: "bouton", id: "continuer-leger", onclick: () => newCycle("leger") }, "Continuer en plus léger"),
+        h("button", { class: "bouton secondaire", id: "continuer-normal", onclick: () => newCycle("normal") }, "Continuer au même rythme"),
+        h("p", { class: "discret" }, "Plus léger : 1 série de moins par exercice. Pour faire moins de jours, regarde dans Réglages.")),
       measurementsCard(today),
       h("section", { class: "carte" },
         h("h2", {}, "Garde tes données"),
-        h("p", {}, "Exporte-les une dernière fois."),
+        h("p", {}, "Exporte-les avant de continuer."),
         h("button", { class: "bouton", id: "export-final", onclick: exportData }, "Exporter mes données")),
     ]),
   ];
+}
+
+// Nouvelles 5 semaines à partir d'aujourd'hui. Le poids de départ devient la dernière moyenne connue.
+async function newCycle(rhythm) {
+  if (activeSession()) {
+    toast("Termine d'abord ta séance en cours.");
+    return;
+  }
+  if (!await ask({ title: "Repartir pour 5 semaines ?", text: "Un nouveau programme commence aujourd'hui, en semaine 1. Exporte d'abord si tu veux garder ce bilan.", ok: "Commencer" })) return;
+  const weight = weekAverage(state.days, state.profile.startDate, WEEK_COUNT);
+  update((s) => {
+    Object.assign(s.profile, { startDate: todayKey(), startChosen: true });
+    if (weight !== null) s.profile.startWeightKg = Math.round(weight * 10) / 10;
+    s.plan.rhythm = rhythm;
+    s.adjustments = []; // un changement par semaine : les semaines repartent à 1
+  }, { top: true });
 }
 
 /* ---------- Écran 2 : Séance ---------- */
@@ -578,14 +689,15 @@ function exerciseTable(workout, week) {
       h("strong", {}, e.name),
       h("span", {}, `${plannedSets(e, week)} × ${e.repMin}-${e.repMax}, repos ${restText(e.restSec)}`),
       h("span", { class: "discret" }, `Remplacement : ${e.swap}`)),
-    h("button", { class: "bouton secondaire petit voir-3d", id: `voir-${workout.id}-${e.id}`, "aria-label": `Voir le mouvement : ${e.name}`, onclick: () => openMove(e.id, e.swapId) }, "Voir"))));
+    h("button", { class: "bouton secondaire petit voir-3d", id: `voir-${workout.id}-${e.id}`, "aria-label": `Voir le mouvement : ${e.name}`, onclick: () => openMove(e.id, e.swapId, e.planned ?? e.id) }, "Voir"))));
 }
 
 function viewWorkoutList() {
   const today = todayKey();
   const { startDate } = state.profile;
   const position = programPosition(startDate, today);
-  const plan = workoutOfDay({ startDate, today, sessions: state.sessions, workouts: WORKOUTS });
+  const workouts = program();
+  const plan = workoutOfDay({ startDate, today, sessions: state.sessions, workouts });
   const running = position.phase === "pendant";
   const done = running ? sessionsOfWeek(state.sessions, startDate, position.week) : [];
   const week = Math.max(position.week, 1);
@@ -599,15 +711,17 @@ function viewWorkoutList() {
   }[plan.status];
 
   return [
-    h("header", { class: "titre" }, h("h1", {}, "Séances"), h("p", {}, intro)),
+    h("header", { class: "titre" }, h("div", { class: "ligne" }, h("h1", {}, "Séances"),
+      h("button", { class: "bouton secondaire petit", id: "adapter", onclick: () => go("progres", { settings: true }) }, "Adapter")),
+    h("p", {}, intro), h("p", { class: "discret" }, `${PROGRAMS[workouts.length].name}. Repos : ${restDays(state.plan.days)}.`)),
     running && h("section", { class: "carte" }, h("h2", {}, `Semaine ${week} / ${WEEK_COUNT}`), weekPlan(week), h("p", { class: "discret" }, TEXTS.rir)),
-    h("section", { class: "groupe tuiles" }, WORKOUTS.map((workout) => {
+    h("section", { class: "groupe tuiles" }, workouts.map((workout) => {
       const session = done.find((s) => s.workoutId === workout.id);
       const isToday = plan.status === "a-faire" && plan.workout === workout;
       const status = session ? `Faite ✓` : isToday ? "Aujourd'hui" : dayName(workout.day);
       return fold(`seance-${workout.id}`,
         h("span", { class: "ligne" }, h("strong", {}, workout.name), h("span", { class: "discret" }, status)),
-        h("p", { class: "discret" }, `${workout.focus}. ${workout.duration}.`),
+        h("p", { class: "discret" }, `${workout.focus}. Environ ${durationText(sessionMinutes(workout, week))}.`),
         exerciseTable(workout, week),
         running && !session && h("button", {
           class: isToday ? "bouton" : "bouton secondaire", id: `lancer-${workout.id}`, onclick: () => startWorkout(workout.id),
@@ -824,22 +938,17 @@ function viewWorkout() {
 
 /* ---------- Écran 3 : Repas ---------- */
 
-const quantity = ({ qty, unit }) => {
-  if (unit === "g" && qty >= 1000) return `${fr(qty / 1000, 2)} kg`;
-  return unit ? `${fr(qty, 2)} ${unit}` : fr(qty, 0);
-};
-
 function shoppingCard({ wide = false } = {}) {
-  const items = shoppingFor(state.kcalAdjustment);
-  const left = items.filter((item) => !state.shopping[item.id]).length;
+  const items = shoppingFor(menu());
+  const left = items.filter((item) => !state.shopping[item.food]).length;
   return h("section", { class: "carte" },
     h("h2", {}, "Courses de la semaine"),
     h("p", { class: "discret" }, left ? `Encore ${plural(left, "article")} à prendre.` : "Tout est pris."),
-    h("div", { class: wide ? "liste deux" : "liste" }, items.map((item) => checkRow({
-      id: `course-${item.id}`, checked: Boolean(state.shopping[item.id]), title: item.name, side: quantity(item),
+    h("div", { class: wide ? "liste deux" : "liste" }, items.map(({ food, qty }) => checkRow({
+      id: `course-${food}`, checked: Boolean(state.shopping[food]), title: FOODS[food].name, side: food.endsWith("whey") ? `${fr(qty)} doses` : amount(qty, FOODS[food].unit),
       onchange: (event) => update((s) => {
-        if (event.target.checked) s.shopping[item.id] = true;
-        else delete s.shopping[item.id];
+        if (event.target.checked) s.shopping[food] = true;
+        else delete s.shopping[food];
       }),
     }))),
     left < items.length && h("button", { class: "bouton secondaire", id: "tout-decocher", onclick: () => update((s) => { s.shopping = {}; }) }, "Tout décocher"),
@@ -848,51 +957,121 @@ function shoppingCard({ wide = false } = {}) {
 
 const macros = (m) => `Protéines ${m.prot} g, glucides ${m.gluc} g, lipides ${m.lip} g`;
 
-function menuView() {
-  const adjustment = state.kcalAdjustment;
-  const total = mealTotals(adjustment);
-  const n = adjustment / 150;
-  const targets = [
-    ["Calories", TARGETS.kcal, "kcal", adjustment], ["Protéines", TARGETS.prot, "g", n * STEP.prot], ["Glucides", TARGETS.gluc, "g", n * STEP.gluc],
-    ["Lipides", TARGETS.lip, "g", n * STEP.lip], ["Eau", TARGETS.water, "L", 0],
-  ];
+// Change les aliments d'un repas. Au premier changement, le menu conseillé devient le menu de la personne.
+function editMenu(mealId, change) {
+  const { items } = menu(0).find((meal) => meal.id === mealId);
+  update((s) => { s.plan.menu = { ...s.plan.menu, [mealId]: change(items) }; });
+}
+
+function mealEditor(meal) {
+  const rows = meal.items.map((item) => {
+    const info = FOODS[item.food];
+    const setQty = (qty) => () => editMenu(meal.id, (items) => items.map((i) => (i === item || i.food === item.food ? { ...i, qty } : i)));
+    const pick = (value) => editMenu(meal.id, (items) => items.flatMap((i) => (i.food !== item.food ? [i] : value === "retirer" ? [] : [equivalent(i, value)])));
+    const free = alternativesTo(item.food).filter((id) => !meal.items.some((i) => i.food === id));
+    return h("li", {},
+      h("span", { class: "champ-boite" }, h("select", { id: `aliment-${meal.id}-${item.food}`, "aria-label": `Changer ${info.name}`, onchange: (event) => pick(event.target.value) },
+        h("option", { value: item.food, selected: true }, info.name),
+        free.map((id) => h("option", { value: id }, FOODS[id].name)),
+        h("option", { value: "retirer" }, "Retirer"))),
+      h("button", { class: "rond", id: `moins-${meal.id}-${item.food}`, "aria-label": `Moins de ${info.name}`, disabled: item.qty <= info.step, onclick: setQty(item.qty - info.step) }, "−"),
+      h("output", {}, amount(item.qty, info.unit)),
+      h("button", { class: "rond", id: `plus-${meal.id}-${item.food}`, "aria-label": `Plus de ${info.name}`, disabled: item.qty >= info.max, onclick: setQty(item.qty + info.step) }, "+"));
+  });
+  const unused = Object.keys(FOODS).filter((id) => !meal.items.some((item) => item.food === id));
+  const start = (id) => ({ food: id, qty: FOODS[id].unit ? Math.max(FOODS[id].step, FOODS[id].group === "gras" ? 10 : 50) : 1 });
   return [
-    adjustment !== 0 && h("p", { class: "note" }, mark("neutre"),
-      h("span", {}, `Ajustement validé : ${signed(adjustment, "kcal", 0)} par jour, sur l'avoine du matin.`)),
-    h("section", { class: "groupe tuiles trois" }, mealsFor(adjustment).map((meal) => h("article", { class: "repas" },
-      h("div", { class: "ligne" }, h("h2", {}, meal.name), h("strong", {}, `${meal.kcal} kcal`)),
-      meal.note && h("p", { class: "discret" }, meal.note),
-      h("ul", {}, meal.items.map((item) => h("li", {}, `${quantity(item)} ${item.name}`))),
-      h("p", { class: "discret" }, macros(meal)))),
-      h("div", { class: "repas" },
-        h("div", { class: "ligne" }, h("h2", {}, "Total"), h("strong", {}, `${fr(total.kcal, 0)} kcal`)),
-        h("p", { class: "discret" }, macros(total)))),
-    h("p", { class: "discret" }, NOTES.raw, " ", NOTES.restDays),
-    h("section", { class: "carte" },
-      h("h2", {}, "Cibles par jour"),
-      h("table", {},
-        h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Cible"), h("th", {}, "Zone correcte"))),
-        h("tbody", {}, targets.map(([name, t, unit, extra]) => h("tr", {},
-          h("th", { scope: "row" }, name),
-          h("td", {}, `${fr(t.value + extra)} ${unit}`),
-          h("td", {}, `${fr(t.min + extra)} à ${fr(t.max + extra)}`)))))),
-    h("section", { class: "carte" }, h("h2", {}, "Sommeil"), h("p", {}, NOTES.sleep)),
+    h("ul", { class: "aliments" }, rows),
+    h("span", { class: "champ-boite" }, h("select", { id: `ajouter-${meal.id}`, "aria-label": "Ajouter un aliment", onchange: (event) => editMenu(meal.id, (items) => [...items, start(event.target.value)]) },
+      h("option", { value: "", selected: true, disabled: true }, "Ajouter un aliment…"),
+      Object.entries(GROUPS).map(([group, label]) => {
+        const ids = unused.filter((id) => FOODS[id].group === group);
+        return ids.length > 0 && h("optgroup", { label }, ids.map((id) => h("option", { value: id }, FOODS[id].name)));
+      }))),
+    state.plan.menu?.[meal.id] && h("button", {
+      class: "bouton lien", id: `conseille-${meal.id}`,
+      onclick: () => update((s) => {
+        delete s.plan.menu[meal.id];
+        if (!Object.keys(s.plan.menu).length) s.plan.menu = null;
+      }),
+    }, meal.id === "collation" ? "Remettre le même plat que le déjeuner" : "Remettre le repas conseillé"),
   ];
 }
 
-function swapsView() {
+function mealCard(meal, base) {
+  const editing = ui.editMeal === meal.id;
+  const pills = SUPPLEMENTS.filter((s) => s.moment === meal.id && state.plan.supplements.includes(s.id)).map((s) => small(s.name));
+  return h("article", { class: "repas" },
+    h("div", { class: "ligne" }, h("h2", {}, meal.name), h("strong", {}, `${meal.kcal} kcal`)),
+    meal.note && h("p", { class: "discret" }, meal.note, "."),
+    editing ? mealEditor(base) : h("ul", {}, meal.items.map((item) => h("li", {}, foodText(item)))),
+    pills.length > 0 && !editing && h("p", { class: "avec" }, h("strong", {}, "Avec : "), `${listText(pills)}.`),
+    h("p", { class: "discret" }, macros(meal)),
+    h("button", { class: `bouton petit ${editing ? "" : "secondaire"}`, id: `modifier-${meal.id}`, onclick: () => { ui.editMeal = editing ? null : meal.id; render(); } }, editing ? "Terminé" : "Modifier"));
+}
+
+function menuView() {
+  const adjustment = state.kcalAdjustment;
+  const list = menu();
+  const base = menu(0);
+  const total = totalsOf(list);
+  const target = targets();
+  const goal = target.kcal.value + adjustment;
+  const gap = total.kcal - goal;
+  const cooking = cookingFor(list);
+  const rows = [["Calories", target.kcal, "kcal"], ["Protéines", target.prot, "g"], ["Glucides", target.gluc, "g"], ["Lipides", target.lip, "g"], ["Eau", target.water, "L"]];
+  const shift = (key) => (key === "Calories" ? adjustment : key === "Glucides" ? Math.round((adjustment / 4) / 5) * 5 : 0);
+  return [
+    adjustment !== 0 && h("p", { class: "note" }, mark("neutre"),
+      h("span", {}, `Ajustement validé : ${signed(adjustment, "kcal", 0)} par jour, sur l'avoine du shake.`)),
+    h("section", { class: "carte total" },
+      h("div", { class: "ligne" }, h("h2", {}, "Ta journée"), h("strong", {}, `${fr(total.kcal, 0)} kcal`)),
+      h("p", { class: "discret" }, macros(total)),
+      Math.abs(gap) > 150 && h("p", { class: "note orange" }, gap < 0
+        ? `Il manque environ ${fr(-gap, 0)} kcal pour atteindre ta cible de ${fr(goal, 0)} kcal. Ajoute des féculents ou de l'avoine.`
+        : `Environ ${fr(gap, 0)} kcal de plus que ta cible de ${fr(goal, 0)} kcal : tu risques de prendre du gras.`),
+      total.prot < target.prot.min && h("p", { class: "note orange" }, `Pas assez de protéines : vise au moins ${target.prot.min} g.`),
+      cooking.length > 0 && [h("h3", {}, "Cuisine une seule fois"), h("p", {}, `${capital(listText(cooking.map(foodText)))}.`), h("p", { class: "discret" }, NOTES.boxes)]),
+    h("section", { class: "groupe tuiles" }, list.map((meal, i) => mealCard(meal, base[i]))),
+    h("p", { class: "discret" }, NOTES.raw, " ", NOTES.restDays),
+    h("section", { class: "groupe" }, fold("echanges", "Si je n'ai pas…",
+      h("dl", { class: "echanges" }, [...new Set(list.flatMap((meal) => meal.items.map((item) => item.food)))].map((id) => {
+        const item = list.flatMap((meal) => meal.items).find((i) => i.food === id);
+        const others = alternativesTo(id).slice(0, 5).map((other) => foodText(equivalent(item, other)));
+        return others.length > 0 && h("div", {}, h("dt", {}, foodText(item)), h("dd", {}, others.join(", ")));
+      })),
+      h("p", { class: "discret" }, NOTES.allergy))),
+    columns(
+      h("section", { class: "carte" },
+        h("h2", {}, "Cibles par jour"),
+        h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Cible"), h("th", {}, "Zone correcte"))),
+          h("tbody", {}, rows.map(([name, t, unit]) => h("tr", {},
+            h("th", { scope: "row" }, name),
+            h("td", {}, `${fr(t.value + shift(name))} ${unit}`),
+            h("td", {}, `${fr(t.min + shift(name))} à ${fr(t.max + shift(name))}`)))))),
+      h("section", { class: "carte" }, h("h2", {}, "Sommeil"), h("p", {}, NOTES.sleep))),
+  ];
+}
+
+const MOMENTS = { matin: "Au petit-déjeuner", midi: "Au déjeuner", soir: "Dans le shake du soir" };
+
+function supplementsView() {
   return columns(
     h("section", { class: "carte" },
-      h("h2", {}, "Si je n'ai pas…"),
-      h("dl", { class: "echanges" }, SWAPS.map((s) => h("div", {}, h("dt", {}, s.from), h("dd", {}, s.to))))),
-    h("section", { class: "carte" },
-      h("h2", {}, "Compléments"),
-      h("dl", { class: "echanges" }, SUPPLEMENTS.map((s) => h("div", {}, h("dt", {}, s.name), h("dd", {}, `${s.dose}. ${s.when}.`)))),
-      h("ul", { class: "texte" }, SUPPLEMENT_NOTES.map((note) => h("li", {}, note)))));
+      h("h2", {}, "Tes compléments"),
+      h("p", { class: "discret" }, "Coche ceux que tu prends : l'appli te les rappelle au bon moment."),
+      h("div", { class: "liste" }, SUPPLEMENTS.map((s) => checkRow({
+        id: `complement-${s.id}`, checked: state.plan.supplements.includes(s.id), title: s.name, detail: `${MOMENTS[s.moment]}. ${s.dose}. ${s.why}`,
+        onchange: (event) => update(({ plan }) => {
+          plan.supplements = SUPPLEMENTS.map((item) => item.id).filter((id) => (id === s.id ? event.target.checked : plan.supplements.includes(id)));
+        }),
+      })))),
+    h("section", { class: "carte" }, h("h2", {}, "À savoir"), h("ul", { class: "texte" }, SUPPLEMENT_NOTES.map((note) => h("li", {}, note)))));
 }
 
 function viewFood() {
-  const views = { menu: ["Menu", menuView], courses: ["Courses", () => shoppingCard({ wide: true })], echanges: ["Échanges", swapsView] };
+  const views = { menu: ["Menu", menuView], courses: ["Courses", () => shoppingCard({ wide: true })], complements: ["Compléments", supplementsView] };
   return [
     h("header", { class: "titre" }, h("h1", {}, "Repas")),
     h("div", { class: "segments", role: "group", "aria-label": "Partie des repas" }, Object.entries(views).map(([id, [label]]) => h("button", {
@@ -991,8 +1170,8 @@ function scoreCard(week, position) {
   const { startDate } = state.profile;
   const names = { sessions: "Séances", protein: "Jours avec protéines OK", sleep: "Nuits de 7 h ou plus" };
   const inProgress = position.phase === "pendant" && position.week !== week;
-  const now = inProgress && weekScore({ startDate, days: state.days, sessions: state.sessions }, position.week);
-  const score = week > 0 && weekScore({ startDate, days: state.days, sessions: state.sessions }, week);
+  const now = inProgress && weekScore({ startDate, days: state.days, sessions: state.sessions, goal: state.plan.days.length }, position.week);
+  const score = week > 0 && weekScore({ startDate, days: state.days, sessions: state.sessions, goal: state.plan.days.length }, week);
   return h("section", { class: "carte" },
     h("h2", {}, "Score de la semaine"),
     score && h("p", { class: "discret" }, `Semaine ${week}, ${weekLabel(startDate, week)}`),
@@ -1004,7 +1183,7 @@ function scoreCard(week, position) {
     now && h("p", { class: score ? "discret" : "" },
       `Semaine ${position.week} en cours : ${plural(now.sessions.value, "séance")}, ${plural(now.protein.value, "jour")} avec protéines OK, ${plural(now.sleep.value, "bonne")} ${now.sleep.value > 1 ? "nuits" : "nuit"}. Les couleurs arrivent ${dayName(6)}.`),
     position.phase === "avant" && h("p", {}, "Le premier score arrive à la fin de la semaine 1."),
-    fold("proteines", "C'est quoi, « protéines OK » ?", h("p", {}, "Au moins 4 repas cochés sur 5, dont midi et soir.")));
+    fold("proteines", "C'est quoi, « protéines OK » ?", h("p", {}, "Au moins 3 repas cochés sur 4. Le shake du soir compte pour un repas.")));
 }
 
 function strengthCard() {
@@ -1160,14 +1339,26 @@ async function mergeWith(imported) {
 }
 
 const PROFILE_NAMES = {
+  sex: ["Sexe", (v) => v],
   age: ["Âge", (v) => `${fr(v)} ans`], heightCm: ["Taille", (v) => `${fr(v)} cm`], startWeightKg: ["Poids de départ", (v) => `${fr(v)} kg`],
   startDate: ["Date de début", (v) => longDate(v)], health: ["Allergie, blessure ou problème de santé", (v) => (v === "oui" ? "oui" : "aucun")],
+};
+
+const listOr = (items, empty) => (items.length ? listText(items) : empty);
+const PLAN_NAMES = {
+  days: ["Jours d'entraînement", (v) => listText(WEEK_ORDER.filter((d) => v.includes(d)).map((d) => WEEKDAYS[d].slice(0, 3)))],
+  focus: ["Muscle prioritaire", (v) => FOCUS[v].name],
+  rhythm: ["Rythme", (v) => RHYTHMS[v].name],
+  swaps: ["Exercices remplacés", (v) => listOr(v.map(exerciseName), "aucun")],
+  supplements: ["Compléments", (v) => listOr(SUPPLEMENTS.filter((s) => v.includes(s.id)).map((s) => s.name), "aucun")],
+  menu: ["Menu", (v) => { const own = menuFor({ kcal: targets().kcal.value, custom: v }); return `${v ? "modifié" : "conseillé"}, ${fr(totalsOf(own).kcal, 0)} kcal`; }],
 };
 
 // Titre et texte lisible des deux valeurs d'un conflit.
 function describeConflict(conflict) {
   const { type, key, date, week, here, file } = conflict;
   if (type === "profil") return [PROFILE_NAMES[key][0], PROFILE_NAMES[key][1](here), PROFILE_NAMES[key][1](file)];
+  if (type === "reglage") return [PLAN_NAMES[key][0], PLAN_NAMES[key][1](here), PLAN_NAMES[key][1](file)];
   if (type === "poids") return [`Poids du ${longDate(date)}`, `${fr(here, 2)} kg`, `${fr(file, 2)} kg`];
   if (type === "mesure") return [`${MEASURE_NAMES[key]}, semaine ${week}`, `${fr(here, 2)} cm`, `${fr(file, 2)} cm`];
   if (type === "calories") return [`Calories, bilan de la semaine ${week}`, signed(here, "kcal", 0), signed(file, "kcal", 0)];
@@ -1218,17 +1409,31 @@ function changeStart(event) {
 
 function viewSettings() {
   const { profile } = state;
-  const need = Math.round(estimatedExpenditure(profile) / 10) * 10;
+  const needs = h("p", { class: "discret" });
+  const showNeeds = () => {
+    const need = Math.round(estimatedExpenditure(state.profile, state.plan.days.length) / 10) * 10;
+    needs.textContent = nbsp(`Dépense estimée : environ ${fr(need, 0)} kcal par jour. Le menu conseillé vise ${fr(targets().kcal.value + state.kcalAdjustment, 0)} kcal, puis la balance décide.`);
+  };
+  showNeeds();
   return [
     h("header", { class: "titre ligne" }, h("h1", {}, "Réglages"),
       h("button", { class: "bouton secondaire petit", id: "retour", onclick: () => { ui.settings = false; render({ top: true }); } }, "‹ Progrès")),
     columns(
-      h("section", { class: "carte" },
-        h("h2", {}, "Profil"),
-        profileFields("profil"),
-        h("p", { class: "discret" }, `Dépense estimée : environ ${fr(need, 0)} kcal par jour. Le menu vise ${fr(TARGETS.kcal.value + state.kcalAdjustment, 0)} kcal, puis la balance décide.`),
-        healthChoice("profil")),
       [
+        h("section", { class: "carte" },
+          h("h2", {}, "Mon entraînement"),
+          trainingFields("reglage"),
+          h("p", { class: "discret" }, "Un exercice ne te convient pas ? Dans Séances, touche Voir, puis « Voir le remplacement » et « Toujours faire ».")),
+        h("section", { class: "carte" },
+          h("h2", {}, "Profil"),
+          profileFields("profil", showNeeds),
+          needs,
+          healthChoice("profil")),
+      ], [
+        h("section", { class: "carte" },
+          h("h2", {}, "Mes repas"),
+          h("p", {}, "Quantités, aliments et compléments se changent dans Repas."),
+          h("button", { class: "bouton secondaire", id: "vers-repas", onclick: () => go("repas", { food: "menu" }) }, "Ouvrir Repas")),
         h("section", { class: "carte" },
           h("h2", {}, "Date de début"),
           h("div", { class: "champ" },

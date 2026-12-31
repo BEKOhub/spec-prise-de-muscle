@@ -1,8 +1,8 @@
 // Règles de la section 4 et calculs de calendrier. Uniquement des fonctions pures :
 // aucune lecture du DOM, de l'heure ou du stockage ici.
 
-import { WEEK_COUNT, WEEKS, WORKOUTS } from "../data/program.js";
-import { KCAL_LIMITS, KCAL_STEP } from "../data/nutrition.js";
+import { FOCUS, PROGRAMS, RHYTHMS, WEEK_COUNT, WEEKS, exerciseName } from "../data/program.js";
+import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
 
 /* ---------- Dates : texte « AAAA-MM-JJ », toujours en heure locale ---------- */
 
@@ -58,10 +58,38 @@ export function reviewWeek(startDate, today) {
   return dayIndex === 6 ? week : week - 1;
 }
 
+/* ---------- Programme de la personne ---------- */
+
+// planned = exercice d'origine, pour pouvoir revenir en arrière.
+const swapped = (e) => ({ ...e, planned: e.id, id: e.swapId, name: exerciseName(e.swapId), gear: e.swapGear, swapId: e.id, swap: e.name, swapGear: e.gear });
+
+/**
+ * Les séances de la semaine, adaptées aux réglages. day = jour de la semaine du programme (0 = jour du début).
+ * @param training { days: jours d'entraînement (0 = dimanche), focus, rhythm, swaps: exercices remplacés pour de bon }
+ */
+export function programFor({ days, focus, rhythm, swaps }, startDate) {
+  const first = parseKey(startDate).getDay();
+  const offsets = [0, 1, 2, 3, 4, 5, 6].filter((i) => days.includes((first + i) % 7));
+  return PROGRAMS[offsets.length].workouts.map((workout, i) => ({
+    ...workout,
+    day: offsets[i],
+    exercises: workout.exercises.map((e) => {
+      const sets = e.sets + RHYTHMS[rhythm].setsDelta + (FOCUS[focus].ids.includes(e.id) ? 1 : 0);
+      return { ...(swaps.includes(e.id) ? swapped(e) : e), sets };
+    }),
+  }));
+}
+
+// Durée estimée, arrondie à 5 min : 10 min d'échauffement, 40 s par série et son repos, 2 min pour changer de machine.
+export function sessionMinutes({ exercises }, week) {
+  const work = exercises.reduce((total, e) => total + plannedSets(e, week) * (40 + e.restSec) + 120, 0);
+  return Math.round((10 + work / 60) / 5) * 5;
+}
+
 const clampWeek = (week) => Math.min(Math.max(week, 1), WEEK_COUNT);
 
 export function plannedSets(exercise, week) {
-  return exercise.sets + WEEKS[clampWeek(week) - 1].setsDelta;
+  return Math.max(exercise.sets + WEEKS[clampWeek(week) - 1].setsDelta, 2);
 }
 
 export function repsInReserve(gear, week) {
@@ -270,11 +298,9 @@ export function performancesOf(exerciseId, { sessions, workouts, startDate, exce
 
 /* ---------- 4.3 Score de la semaine ---------- */
 
-// « Protéines OK » = au moins 4 repas cochés sur 5, dont midi et soir.
+// « Protéines OK » = au moins 3 repas cochés sur 4 (le shake compte pour un repas).
 export function proteinOk(day) {
-  const meals = day?.meals;
-  if (!meals) return false;
-  return Boolean(meals.midi && meals.soir) && Object.values(meals).filter(Boolean).length >= 4;
+  return MEAL_IDS.filter((id) => day?.meals?.[id]).length >= 3;
 }
 
 export function followedDays(days, startDate, week) {
@@ -287,12 +313,13 @@ export function goodNights(days, startDate, week) {
 
 const grade = (value, green, orange) => (value >= green ? "vert" : value >= orange ? "orange" : "rouge");
 
-export function weekScore({ startDate, days, sessions }, week) {
+// goal = nombre de séances prévues par semaine.
+export function weekScore({ startDate, days, sessions, goal }, week) {
   const count = sessionsOfWeek(sessions, startDate, week).length;
   const protein = followedDays(days, startDate, week);
   const nights = goodNights(days, startDate, week);
   return {
-    sessions: { value: count, max: WORKOUTS.length, color: grade(count, WORKOUTS.length, WORKOUTS.length - 2) },
+    sessions: { value: count, max: goal, color: grade(count, goal, Math.ceil(goal * 0.6)) },
     protein: { value: protein, max: 7, color: grade(protein, 6, 4) },
     sleep: { value: nights, max: 7, color: grade(nights, 5, 3) },
   };
@@ -305,7 +332,21 @@ export function hasImproved(performances) {
   return diff.kg > 0 || (diff.kg === 0 && diff.reps > 0);
 }
 
-// Dépense estimée : Mifflin-St Jeor (homme) × 1,55 d'activité.
-export function estimatedExpenditure({ heightCm, startWeightKg, age }) {
-  return (10 * startWeightKg + 6.25 * heightCm - 5 * age + 5) * 1.55;
+// Dépense estimée : Mifflin-St Jeor × activité, selon le nombre de séances par semaine.
+const ACTIVITY = { 3: 1.5, 4: 1.55, 5: 1.55, 6: 1.6 };
+export function estimatedExpenditure({ heightCm, startWeightKg, age, sex }, sessionsPerWeek) {
+  return (10 * startWeightKg + 6.25 * heightCm - 5 * age + (sex === "femme" ? -161 : 5)) * ACTIVITY[sessionsPerWeek];
+}
+
+export const SURPLUS = 280; // kcal par jour en plus de la dépense, comme dans la spec
+
+// Cibles par jour : protéines 2,2 g par kg, lipides 25 % des calories, glucides pour le reste.
+export function targetsFor(profile, sessionsPerWeek) {
+  const round = (value, step) => Math.round(value / step) * step;
+  const zone = (value, below, above = below) => ({ value, min: value - below, max: value + above });
+  const kcal = round(estimatedExpenditure(profile, sessionsPerWeek) + SURPLUS, 50);
+  const prot = round(profile.startWeightKg * 2.2, 10);
+  const lip = round((kcal * 0.25) / 9, 5);
+  const gluc = round((kcal - prot * 4 - lip * 9) / 4, 5);
+  return { kcal: zone(kcal, 150), prot: zone(prot, 30), gluc: zone(gluc, 50), lip: zone(lip, 20), water: { value: 2.5, min: 2, max: 3 } };
 }

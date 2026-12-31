@@ -1,7 +1,7 @@
 // Lecture, écriture, export et import. Tout reste sur l'appareil.
 
-import { DEFAULT_START, FORMER_START, WORKOUTS } from "../data/program.js";
-import { KCAL_LIMITS, KCAL_STEP, MEAL_IDS } from "../data/nutrition.js";
+import { DEFAULT_START, DEFAULT_TRAINING, FOCUS, FORMER_START, RHYTHMS, TRAINING_DAYS, knownExerciseIds, workoutNamed } from "../data/program.js";
+import { FOODS, KCAL_LIMITS, KCAL_STEP, MEAL_IDS, SUPPLEMENT_IDS } from "../data/nutrition.js";
 import { isDateKey, programPosition } from "./rules.js";
 
 // Clé préfixée : tous les sites d'un même compte github.io partagent le même localStorage.
@@ -19,7 +19,8 @@ export const LIMITS = {
 export function defaultState() {
   return {
     version: 1,
-    profile: { heightCm: 173, startWeightKg: 72, age: 30, startDate: DEFAULT_START, startChosen: false, health: "aucun", confirmed: false },
+    profile: { heightCm: 173, startWeightKg: 72, age: 30, sex: "homme", startDate: DEFAULT_START, startChosen: false, health: "aucun", confirmed: false },
+    plan: { ...structuredClone(DEFAULT_TRAINING), supplements: [...SUPPLEMENT_IDS], menu: null }, // réglages de la personne
     kcalAdjustment: 0,
     adjustments: [], // { week, date, delta } : un seul changement validé par semaine
     days: {},
@@ -35,6 +36,8 @@ export function emptyDay() {
     weightKg: null,
     meals: Object.fromEntries(MEAL_IDS.map((id) => [id, false])),
     creatine: false,
+    morningPills: false, // compléments du matin
+    noonPills: false, // compléments de midi
     water: false,
     sleepOk: false,
   };
@@ -51,6 +54,8 @@ const within = (value, [min, max]) => typeof value === "number" && value >= min 
 const pick = (value, limits, fallback) => (within(value, limits) ? value : fallback);
 const isId = (value) => typeof value === "string" && /^[a-z0-9-]{1,60}$/.test(value);
 
+const TICKS = ["creatine", "morningPills", "noonPills", "water", "sleepOk"];
+
 function cleanSet(set) {
   return isObject(set) && within(set.kg, LIMITS.kg) && within(set.reps, LIMITS.reps)
     ? [{ kg: set.kg, reps: set.reps }]
@@ -66,7 +71,7 @@ function cleanSession(session) {
     return [clean];
   });
   // Séance d'un ancien programme : elle reste dans l'historique, mais ne peut plus être continuée.
-  const current = WORKOUTS.some((workout) => workout.id === session.workoutId);
+  const current = workoutNamed(session.workoutId) !== null;
   if (!current && !exercises.some((entry) => entry.sets.length)) return [];
   return [{ date: session.date, workoutId: session.workoutId, completed: session.completed === true || !current, exercises }];
 }
@@ -85,6 +90,37 @@ function cleanActive(active) {
   return base;
 }
 
+// Repas modifiés : { matin: [{ food, qty }], … }. Un repas absent suit le menu conseillé.
+function cleanMenu(menu) {
+  if (!isObject(menu)) return null;
+  const clean = {};
+  for (const id of MEAL_IDS) {
+    if (!Array.isArray(menu[id])) continue;
+    const seen = new Set();
+    clean[id] = menu[id].flatMap((item) => {
+      const known = isObject(item) && Object.hasOwn(FOODS, item.food) && !seen.has(item.food) && within(item.qty, [0.5, FOODS[item.food].max]);
+      if (!known) return [];
+      seen.add(item.food);
+      return [{ food: item.food, qty: item.qty }];
+    });
+  }
+  return Object.keys(clean).length ? clean : null;
+}
+
+function cleanPlan(plan, base) {
+  if (!isObject(plan)) return base;
+  const subset = (value, allowed, fallback) => (Array.isArray(value) ? allowed.filter((item) => value.includes(item)) : fallback);
+  const days = subset(plan.days, [0, 1, 2, 3, 4, 5, 6], base.days);
+  return {
+    days: within(days.length, [TRAINING_DAYS.min, TRAINING_DAYS.max]) ? days : base.days,
+    focus: Object.hasOwn(FOCUS, plan.focus) ? plan.focus : base.focus,
+    rhythm: Object.hasOwn(RHYTHMS, plan.rhythm) ? plan.rhythm : base.rhythm,
+    swaps: subset(plan.swaps, knownExerciseIds(), base.swaps),
+    supplements: subset(plan.supplements, SUPPLEMENT_IDS, base.supplements),
+    menu: cleanMenu(plan.menu),
+  };
+}
+
 // Ne garde que les champs connus et valides. Lève une erreur si ce n'est pas un fichier de l'appli.
 export function normalizeState(raw) {
   if (!isObject(raw) || raw.version !== 1 || !isObject(raw.days) || !Array.isArray(raw.sessions)) {
@@ -100,8 +136,11 @@ export function normalizeState(raw) {
   if (isDateKey(profile.startDate) && (profile.startChosen ?? profile.startDate !== FORMER_START) === true) {
     Object.assign(state.profile, { startDate: profile.startDate, startChosen: true });
   }
+  if (profile.sex === "femme") state.profile.sex = "femme";
   if (profile.health === "oui") state.profile.health = "oui";
   state.profile.confirmed = profile.confirmed === true;
+
+  state.plan = cleanPlan(raw.plan, state.plan);
 
   if (within(raw.kcalAdjustment, [KCAL_LIMITS.min, KCAL_LIMITS.max]) && raw.kcalAdjustment % KCAL_STEP === 0) {
     state.kcalAdjustment = raw.kcalAdjustment;
@@ -117,7 +156,7 @@ export function normalizeState(raw) {
     const day = emptyDay();
     day.weightKg = pick(value.weightKg, LIMITS.weightKg, null);
     for (const id of MEAL_IDS) day.meals[id] = value.meals?.[id] === true;
-    for (const key of ["creatine", "water", "sleepOk"]) day[key] = value[key] === true;
+    for (const key of TICKS) day[key] = value[key] === true;
     state.days[date] = day;
   }
 
@@ -137,8 +176,7 @@ export function normalizeState(raw) {
 
 /* ---------- Fusion de deux appareils ---------- */
 
-const PROFILE_KEYS = ["age", "heightCm", "startWeightKg", "startDate", "health"];
-const TICKS = ["creatine", "water", "sleepOk"];
+const PROFILE_KEYS = ["age", "sex", "heightCm", "startWeightKg", "startDate", "health"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const setCount = (session) => session.exercises.reduce((total, entry) => total + entry.sets.length, 0);
 const isBlankDay = (day) => same(day, emptyDay());
@@ -181,6 +219,10 @@ export function mergeStates(local, imported, prefer = "here") {
   const trusted = here.profile.confirmed === file.profile.confirmed ? null : here.profile.confirmed ? here : file;
   for (const key of PROFILE_KEYS) {
     state.profile[key] = trusted ? trusted.profile[key] : join(here.profile[key], file.profile[key], { type: "profil", key });
+  }
+  for (const key of Object.keys(state.plan)) {
+    const [a, b] = [here.plan[key], file.plan[key]];
+    state.plan[key] = trusted ? trusted.plan[key] : same(a, b) ? a : choose({ type: "reglage", key, here: a, file: b });
   }
   state.profile.startChosen = trusted ? trusted.profile.startChosen : here.profile.startChosen || file.profile.startChosen;
   state.profile.confirmed = here.profile.confirmed || file.profile.confirmed;

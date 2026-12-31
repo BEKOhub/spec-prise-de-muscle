@@ -70,7 +70,7 @@ Chaque appareil a ses propres données. Pour les réunir : **Progrès → Régla
 
 - Séances, repas, cases, pesées, mensurations et ajustements de calories des deux côtés sont gardés.
 - La même séance notée des deux côtés : l'appli garde celle qui a le plus de séries.
-- Deux valeurs différentes pour la même chose (poids du même jour, par exemple) : l'appli les montre et demande laquelle garder.
+- Deux valeurs différentes pour la même chose (poids du même jour ou réglage, par exemple) : l'appli les montre et demande laquelle garder.
 - Une case cochée d'un côté reste cochée. Une case décochée après une fusion peut donc revenir si l'autre appareil l'a encore.
 - La liste de courses n'est pas fusionnée.
 
@@ -85,8 +85,8 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 | Fichier | Rôle |
 |---|---|
 | `SPEC-prise-de-muscle.md` | La spec d'origine |
-| `data/program.js` | Exercices, séries, repos, remplacements, semaines |
-| `data/nutrition.js` | Repas, cibles, échanges, courses |
+| `data/program.js` | Exercices, programmes, priorités, semaines |
+| `data/nutrition.js` | Aliments, menu, courses, compléments |
 | `js/rules.js` | Règles de conseil, fonctions pures |
 | `js/store.js` | Enregistrement, export, import |
 | `js/chart.js` | Courbe du poids en SVG |
@@ -98,19 +98,41 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 
 ## Programme
 
-Push A, Pull A, Legs, Push B, Pull B, puis 2 jours de repos. Les semaines partent du jour de début (`DEFAULT_START`, ou la date choisie dans Réglages) : avec un départ le dimanche, les séances vont du dimanche au jeudi et le bilan tombe le samedi. Tout est dans `data/program.js`. Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui est gardée telle quelle.
+Les jours d'entraînement choisis dans **Réglages → Mon entraînement** donnent le programme (`PROGRAMS` dans `data/program.js`) :
 
-- 88 séries par semaine (87 avant), dont 21 le jour des jambes. Le soulevé de terre roumain est dans Pull B : l'arrière des cuisses travaille donc deux fois.
-- Score des séances : vert à 5, orange à 3 ou 4, rouge de 0 à 2.
-- Une séance notée avec l'ancien programme reste dans l'historique.
+| Jours | Programme |
+|---|---|
+| 6 (prévu, repos le lundi) | Push / Pull × 3, jambes comprises |
+| 5 | Push / Pull / Legs / Push / Pull |
+| 4 | Push / Pull × 2, jambes comprises |
+| 3 | Corps entier × 3 |
+
+- À 6 jours : 6 exercices et environ 1 h par séance. L'avant des cuisses et les mollets sont en push, l'arrière des cuisses et les fessiers en pull. Chaque muscle travaille 2 à 3 fois par semaine, les épaules à chaque séance.
+- Les semaines partent du jour de début : avec un départ le dimanche, le bilan tombe le samedi. Les semaines 1 à 5 évoluent comme dans la section 2.6 de la spec.
+- **Muscle prioritaire** (épaules au départ) : 1 série de plus sur les exercices de ce muscle. **Rythme léger** : 1 série de moins partout, jamais sous 2.
+- Remplacer un exercice pour de bon : **Séances → Voir → Voir le remplacement → Toujours faire**.
+- Score des séances : vert si toutes sont faites, orange à partir de 60 %, rouge en dessous.
+- Après les 5 semaines, le bilan final propose de repartir pour 5 semaines, au même rythme ou en plus léger.
+- Une séance notée avec un ancien programme reste dans l'historique. `push-a`, `pull-a`, `push-b` et `pull-b` gardent le même identifiant d'un programme à l'autre : une séance déjà faite compte dans la semaine en cours.
+
+Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui est gardée telle quelle.
+
+## Repas
+
+3 repas et un shake le soir, au lieu des 5 repas de la section 3 de la spec : environ 2 940 kcal et 181 g de protéines pour 72 kg et 6 séances. Tout est dans `data/nutrition.js`.
+
+- Les macros se calculent à partir des aliments (`FOODS`, valeurs moyennes pour 100 g) et des quantités.
+- Les portions conseillées suivent le profil : dépense estimée (Mifflin-St Jeor × 1,5 à 1,6 selon le nombre de séances) + 280 kcal. Le riz rattrape les arrondis.
+- Le deuxième repas copie le déjeuner : on cuisine une fois pour deux boîtes. **Modifier** change les aliments et les quantités ; les courses suivent.
+- L'ajustement du bilan de poids (150 kcal) se fait sur l'avoine du shake.
+- Compléments : l'appli rappelle ceux qui sont cochés dans **Repas → Compléments**, avec le repas qui convient.
 
 ## Choix faits quand la spec laissait un doute
 
 - **Comparer deux séances** : sur le même nombre de séries. Sinon, passer de 3 à 4 séries (semaine 1 → 2, ou une séance arrêtée une série plus tôt) compterait comme un progrès.
 - **« Aucun progrès sur 3 séances »** : les 3 dernières séances de l'exercice, sans hausse de charge ni de reps de l'une à l'autre. Une baisse de charge conseillée par l'appli ne compte pas comme un échec.
 - **« Augmente la charge »** : seulement si toutes les séries prévues ont été faites.
-- **Repas suivis** : même définition que « protéines OK » (4 repas sur 5, dont midi et soir).
+- **Repas suivis** : même définition que « protéines OK » (3 repas sur 4, le shake compris).
 - **Trop vite deux semaines de suite** : l'écart semaine 1 → 2 ne compte pas, à cause de l'eau. Le premier -150 kcal possible arrive donc au bilan de la semaine 4.
 - **Bilan** : il porte sur la semaine en cours le dernier jour de la semaine, et sur la semaine précédente les autres jours.
-- **Macros de 40 g d'avoine** : 5 g de protéines, 24 g de glucides, 3 g de lipides (la spec ne donne que les 150 kcal).
-- **Champs ajoutés aux données** : `adjustments` (un seul changement par semaine), `active` (reprise de séance), `shopping` (courses cochées), `profile.health` et `profile.confirmed`.
+- **Champs ajoutés aux données** : `adjustments` (un seul changement par semaine), `active` (reprise de séance), `shopping` (courses cochées), `plan` (jours, priorité, rythme, remplacements, compléments, menu modifié), `morningPills` et `noonPills` par jour, `profile.sex`, `profile.health` et `profile.confirmed`.
