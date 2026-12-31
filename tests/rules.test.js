@@ -6,7 +6,7 @@ import { DEFAULT_START, DEFAULT_TRAINING, FOCUS, FORMER_START, PROGRAMS, exercis
 import { FOODS, KCAL_STEP, SUPPLEMENTS, alternativesTo, cookingFor, equivalent, menuFor, shoppingFor, totalsOf } from "../data/nutrition.js";
 import {
   addDays, adviceFor, comparePerformances, daysBetween, endDate, estimatedExpenditure, isDateKey,
-  performancesOf, plannedSets, programFor, programPosition, proteinOk, repsInReserve, reviewWeek, sessionMinutes, targetsFor, toKey, weekDates,
+  performancesOf, plannedSets, programFor, programPosition, proteinOk, repsInReserve, reviewWeek, sessionMinutes, sessionRecap, targetsFor, toKey, weekDates,
   weekScore, weightReview, workoutOfDay,
 } from "../js/rules.js";
 import { MOVES, MUSCLES } from "../data/moves.js";
@@ -716,6 +716,40 @@ describe("Fusion de deux appareils", () => {
   test("appareil neuf reconnu", () => {
     assert.equal(isBlank(defaultState()), true);
     assert.equal(isBlank(phone()), false);
+  });
+});
+
+describe("Bilan d'une séance", () => {
+  const workouts = programFor(DEFAULT_TRAINING, DEFAULT_START);
+  const sets = (kg, ...reps) => reps.map((r) => ({ kg, reps: r }));
+  const done = (date, exercises) => ({ date, workoutId: "pull-a", completed: true, exercises: Object.entries(exercises).map(([id, s]) => ({ id, sets: s })) });
+  const recap = (session, sessions) => sessionRecap(session, { sessions, workouts, startDate: DEFAULT_START });
+  const first = done("2026-12-29", { "tirage-vertical": sets(20, 10, 10), "leg-curl": sets(30, 12, 12), "curl-halteres": sets(8, 12, 12) });
+  const second = done("2027-01-05", { "tirage-vertical": sets(22.5, 10, 9, 8), "leg-curl": sets(30, 13, 12, 12), "curl-halteres": sets(8, 11, 11, 10), "crunch-poulie": sets(20, 12) });
+
+  test("première séance : rien à comparer", () => {
+    const { sets: count, exercises } = recap(first, [first, second]);
+    assert.equal(count, 6);
+    assert.ok(exercises.every((e) => e.first && !e.up && !e.record));
+  });
+
+  test("charge ou reps en hausse, record de charge, baisse, exercice nouveau", () => {
+    const { sets: count, exercises } = recap(second, [first, second]);
+    assert.equal(count, 10);
+    assert.deepEqual(exercises.map((e) => [e.id, e.up, e.record, e.first, e.kg, e.reps]), [
+      ["tirage-vertical", true, true, false, 2.5, -1],
+      ["leg-curl", true, false, false, 0, 1],
+      ["curl-halteres", false, false, false, 0, -2],
+      ["crunch-poulie", false, false, true, 0, 0],
+    ]);
+  });
+
+  test("compare à la séance d'avant, jamais à une séance plus récente ; le record tient compte de tout le passé", () => {
+    const third = done("2027-01-12", { "tirage-vertical": sets(22.5, 10, 10, 8) });
+    const light = done("2027-01-08", { "tirage-vertical": sets(20, 10, 10, 10) });
+    const all = [third, light, second, first]; // l'ordre d'enregistrement ne compte pas
+    assert.deepEqual(recap(third, all).exercises.map((e) => [e.kg, e.up, e.record]), [[2.5, true, false]]);
+    assert.equal(recap(second, all).exercises[0].record, true);
   });
 });
 

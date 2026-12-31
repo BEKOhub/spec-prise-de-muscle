@@ -9,7 +9,7 @@ import {
 } from "../data/nutrition.js";
 import {
   FOLLOW_MENU, MIN_WEIGHINGS, addDays, adviceFor, comparePerformances, endDate, estimatedExpenditure, followedDays, goodNights, hasImproved,
-  performancesOf, plannedSets, programFor, programPosition, repsInReserve, reviewWeek, sessionMinutes, sessionsOfWeek, slotEntries, slotSetCount,
+  performancesOf, plannedSets, programFor, programPosition, repsInReserve, reviewWeek, sessionMinutes, sessionRecap, sessionsOfWeek, slotEntries, slotSetCount,
   targetsFor, toKey, weekAverage, weekScore, weekWeights, weeklyChange, weightReview, workoutOfDay,
 } from "./rules.js";
 import {
@@ -23,7 +23,8 @@ const todayKey = () => toKey(new Date());
 const native = globalThis.muscleNative ?? null; // présent dans l'appli iOS seulement (ios/Muscle/pont.js)
 let { state, problem } = loadState();
 let shownDay = todayKey();
-const ui = { tab: "aujourdhui", food: "menu", editMeal: null, settings: false, open: new Set(), kgError: false };
+// day = jour passé affiché dans Aujourd'hui ; fix = séance finie à corriger ; recap = séance qui vient de finir.
+const ui = { tab: "aujourdhui", food: "menu", editMeal: null, settings: false, day: null, fix: null, recap: null, open: new Set(), kgError: false };
 
 // Sur iPad il y a la place : le détail des séances est ouvert d'office.
 if (matchMedia("(min-width: 740px) and (min-height: 500px)").matches) Object.values(PROGRAMS).flatMap((p) => p.workouts).forEach((workout) => ui.open.add(`seance-${workout.id}`));
@@ -80,7 +81,7 @@ function editDay(date, change) {
 }
 
 function go(tab, options = {}) {
-  Object.assign(ui, { tab, settings: false, kgError: false }, options);
+  Object.assign(ui, { tab, settings: false, day: null, fix: null, recap: null, kgError: false }, options);
   render({ top: true });
 }
 
@@ -249,8 +250,9 @@ function parseNumber(text) {
 
 // Champ numérique enregistré pendant la frappe, sans redessiner l'écran : sinon le bouton
 // touché juste après la saisie serait remplacé avant de recevoir le clic.
-function numberField({ id, label, value, limits, unit, optional = false, placeholder, bare = false, onsave }) {
+function numberField({ id, label, value, limits, unit, optional = false, whole = false, placeholder, bare = false, onsave }) {
   const [min, max] = limits;
+  const isValid = (number) => number >= min && number <= max && (!whole || Number.isInteger(number));
   const error = h("span", { class: "erreur", id: `${id}-erreur` });
   const input = h("input", {
     id, type: "text", inputmode: "decimal", autocomplete: "off", placeholder,
@@ -259,7 +261,7 @@ function numberField({ id, label, value, limits, unit, optional = false, placeho
     oninput: () => {
       const number = parseNumber(input.value);
       const empty = input.value.trim() === "";
-      const valid = number >= min && number <= max;
+      const valid = isValid(number);
       if (valid || (empty && optional)) {
         error.textContent = "";
         input.removeAttribute("aria-invalid");
@@ -270,8 +272,8 @@ function numberField({ id, label, value, limits, unit, optional = false, placeho
     },
     onchange: () => {
       const number = parseNumber(input.value);
-      if ((input.value.trim() === "" && optional) || (number >= min && number <= max)) return;
-      error.textContent = `Entre un nombre de ${min} à ${max}.`;
+      if ((input.value.trim() === "" && optional) || isValid(number)) return;
+      error.textContent = `Entre un nombre ${whole ? "entier " : ""}de ${min} à ${max}.`;
       input.setAttribute("aria-invalid", "true");
     },
   });
@@ -343,9 +345,81 @@ async function finishWorkout() {
       session.completed = true;
     }
     s.active = null;
-    ui.tab = "aujourdhui";
+    Object.assign(ui, { tab: "aujourdhui", recap: empty ? null : session });
   }, { top: true });
   if (!empty) toast(`${name} enregistrée.`);
+}
+
+/* ---------- Séance finie : bilan et correction ---------- */
+
+const trendText = ({ kg, reps }) => [kg && signed(kg, "kg", 2), reps && signed(reps, Math.abs(reps) > 1 ? "reps" : "rep", 0)].filter(Boolean).join(", ") || "Stable";
+const sessionName = (session) => workoutById(session.workoutId)?.name ?? "Séance";
+const openFix = ({ date, workoutId }) => { ui.fix = { date, workoutId }; render({ top: true }); };
+
+// Ce qui a monté depuis la fois d'avant. Rien sur les baisses : elles arrivent, et le conseil de l'exercice s'en occupe.
+function recapCard(session) {
+  const { sets, exercises } = sessionRecap(session, { sessions: state.sessions, workouts: program(), startDate: state.profile.startDate });
+  const better = exercises.filter((e) => e.up || e.record);
+  const text = better.length ? `${plural(better.length, "exercice")} en hausse depuis la fois d'avant.`
+    : exercises.every((e) => e.first) ? "Ces charges servent de départ. La prochaine fois, essaie 1 rep de plus."
+    : "Pas de hausse cette fois, c'est normal. Ce qui compte, c'est de revenir.";
+  return h("section", { class: "carte", id: "bilan-seance" },
+    h("div", { class: "ligne" }, h("h2", {}, `Bilan de ${workoutById(session.workoutId)?.name ?? "la séance"}`),
+      h("button", { class: "bouton secondaire petit", id: "corriger", onclick: () => openFix(session) }, "Corriger")),
+    h("p", {}, h("strong", {}, `${plural(sets, "série")} ${sets > 1 ? "notées" : "notée"}. `), text),
+    better.length > 0 && h("ul", { class: "hausses" }, better.map((e) => h("li", {},
+      h("span", {}, exerciseName(e.id)),
+      h("span", { class: "hausse" }, h("strong", {}, e.up ? trendText(e) : `${fr(e.max, 2)} kg`), e.record && h("span", { class: "record" }, "Record"))))));
+}
+
+// Corrige une séance finie : charges, reps, séries en trop ou oubliées. Chaque changement est enregistré tout de suite.
+function viewFix() {
+  const session = state.sessions.find((s) => s.completed && s.date === ui.fix.date && s.workoutId === ui.fix.workoutId);
+  const close = () => { ui.fix = null; render({ top: true }); };
+  if (!session) {
+    ui.fix = null;
+    return TABS[ui.tab][1]();
+  }
+  const total = session.exercises.reduce((n, entry) => n + entry.sets.length, 0);
+  const missing = (workoutById(session.workoutId)?.exercises ?? []).filter((e) => !slotEntries(session, e.id).length);
+  const label = `${sessionName(session)}, ${longDate(session.date)}`;
+
+  const remove = async () => {
+    if (!await ask({ title: "Supprimer cette séance ?", text: `${label} : ${plural(total, "série")}. Elle sera effacée de ton historique.`, ok: "Supprimer", danger: true })) return;
+    update((s) => { s.sessions = s.sessions.filter((item) => item !== session); ui.fix = null; }, { top: true });
+    toast("Séance supprimée.");
+  };
+  const addExercise = (id) => {
+    const { repMin } = missing.find((e) => e.id === id);
+    const { kg, reps } = history(id, session).at(-1)?.sets[0] ?? { kg: 0, reps: repMin };
+    update(() => session.exercises.push({ id, sets: [{ kg, reps }] }));
+  };
+
+  return [
+    h("header", { class: "titre" },
+      h("div", { class: "ligne" }, h("h1", {}, "Corriger"), h("button", { class: "bouton secondaire petit", id: "fini-corriger", onclick: close }, "‹ Retour")),
+      h("p", {}, `${label}.`), h("p", { class: "discret" }, "Chaque changement est enregistré tout de suite.")),
+    h("div", { class: "corrections" }, session.exercises.map((entry, i) => h("section", { class: "carte" },
+      h("h2", {}, exerciseName(entry.id)),
+      h("ol", { class: "correction" }, entry.sets.map((set, k) => h("li", {},
+        h("span", { class: "discret", "aria-hidden": "true" }, String(k + 1)),
+        numberField({ id: `kg-${i}-${k}`, label: `Série ${k + 1}, charge en kg`, bare: true, unit: "kg", value: set.kg, limits: LIMITS.kg, onsave: (kg) => { set.kg = kg; } }),
+        numberField({ id: `reps-${i}-${k}`, label: `Série ${k + 1}, reps`, bare: true, unit: "reps", value: set.reps, limits: LIMITS.reps, whole: true, onsave: (reps) => { set.reps = reps; } }),
+        h("button", {
+          class: "rond", id: `retirer-${i}-${k}`, "aria-label": `Retirer la série ${k + 1}`, disabled: total === 1,
+          onclick: () => update(() => {
+            entry.sets.splice(k, 1);
+            session.exercises = session.exercises.filter((item) => item.sets.length);
+          }),
+        }, "×")))),
+      h("button", { class: "bouton lien", id: `serie-en-plus-${i}`, onclick: () => update(() => entry.sets.push({ ...entry.sets.at(-1) })) }, "+ Ajouter une série")))),
+    missing.length > 0 && h("section", { class: "carte" },
+      h("h2", {}, "Un exercice oublié ?"),
+      h("span", { class: "champ-boite" }, h("select", { id: "exercice-en-plus", "aria-label": "Ajouter un exercice", onchange: (event) => addExercise(event.target.value) },
+        h("option", { value: "", selected: true, disabled: true }, "Ajouter un exercice…"),
+        missing.map((e) => h("option", { value: e.id }, e.name))))),
+    h("button", { class: "bouton danger-lien", id: "supprimer-seance", onclick: remove }, "Supprimer cette séance"),
+  ];
 }
 
 /* ---------- Écran 1 : Aujourd'hui ---------- */
@@ -361,6 +435,15 @@ function weekPlan(week) {
 
 // Nom du jour, compté depuis le début du programme : 0 = premier jour de la semaine.
 const dayName = (offset) => longDate(addDays(state.profile.startDate, offset)).split(" ")[0];
+
+// Date de l'affiche, avec un accès à hier pour noter un oubli.
+function posterDate(today) {
+  const yesterday = addDays(today, -1);
+  const open = yesterday >= state.profile.startDate && yesterday <= endDate(state.profile.startDate);
+  return h("div", { class: "affiche-jour" },
+    h("p", { class: "affiche-date" }, longDate(today)),
+    open && h("button", { class: "bouton petit voile", id: "hier", "aria-label": "Hier : noter un oubli", onclick: () => { ui.day = yesterday; render({ top: true }); } }, "‹ Hier"));
+}
 
 function todayPoster(today, position) {
   const { startDate } = state.profile;
@@ -401,7 +484,7 @@ function todayPoster(today, position) {
       plan.next && !lastDay && h("p", {}, `Prochaine séance : ${plan.next.name}, ${dayName(plan.next.day)}.`));
   }
   return h("section", { class: "affiche" },
-    h("p", { class: "affiche-date" }, longDate(today)),
+    posterDate(today),
     h("div", { class: "affiche-semaine" }, h("h1", {}, `Semaine ${position.week} / ${WEEK_COUNT}`), barbell(position.week)),
     h("div", { class: "affiche-corps" }, body));
 }
@@ -530,7 +613,7 @@ function todayHabits(today) {
       noon.length > 0 && row("noonPills", `${listText(noon)} à midi`, "Avec le déjeuner"),
       pillsAt("soir").length > 0 && row("creatine", "Créatine", "3 à 5 g, dans le shake du soir"),
       row("water", "Eau", `${fr(targets().water.value)} L dans la journée`),
-      row("sleepOk", "Sommeil", "7 h ou plus la nuit dernière")));
+      row("sleepOk", "Sommeil", today === todayKey() ? "7 h ou plus la nuit dernière" : "7 h ou plus la nuit d'avant")));
 }
 
 function todayWeight(today, position) {
@@ -538,22 +621,19 @@ function todayWeight(today, position) {
   const hint = h("p", { class: "discret" });
   const refresh = () => {
     const count = weekWeights(state.days, startDate, position.week).length;
-    hint.textContent = count >= MIN_WEIGHINGS
-      ? `${plural(count, "pesée")} cette semaine : c'est assez pour le bilan.`
-      : `${plural(count, "pesée")} cette semaine. Il en faut au moins ${MIN_WEIGHINGS}.`;
+    const when = today === todayKey() ? "cette semaine" : `en semaine ${position.week}`;
+    hint.textContent = nbsp(count >= MIN_WEIGHINGS ? `${plural(count, "pesée")} ${when}, c'est assez.` : `À jeun. ${plural(count, "pesée")} sur ${MIN_WEIGHINGS} ${when}.`);
   };
   refresh();
   const known = Object.keys(state.days).filter((d) => d < today && state.days[d].weightKg !== null).sort();
   const previous = known.length ? state.days[known.at(-1)].weightKg : state.profile.startWeightKg;
-  return h("section", { class: "carte" },
-    h("h2", {}, "Poids du matin"),
-    h("p", { class: "discret" }, "À jeun, après les toilettes."),
+  return h("section", { class: "carte pesee" },
+    h("div", {}, h("h2", {}, "Poids du matin"), hint),
     numberField({
       id: "poids", label: "Poids du matin", bare: true, unit: "kg", value: day(today).weightKg, limits: LIMITS.weightKg,
       optional: true, placeholder: fr(previous, 1, 1),
       onsave: (value) => { editDay(today, (d) => { d.weightKg = value; }); refresh(); },
-    }),
-    hint);
+    }));
 }
 
 function exportReminder() {
@@ -581,10 +661,35 @@ function installCard() {
     !empty && h("button", { class: "bouton", id: "export-installer", onclick: exportData }, "Exporter mes données")));
 }
 
+// Un jour passé du programme : les mêmes cases qu'aujourd'hui, pour rattraper un oubli.
+function viewPastDay(date) {
+  const today = todayKey();
+  const { startDate } = state.profile;
+  const [previous, next] = [addDays(date, -1), addDays(date, 1)];
+  const open = (target) => () => { ui.day = target; render({ top: true }); };
+  const short = (d) => capital(longDate(d).split(" ").slice(0, 2).join(" "));
+  const last = next >= today || next > endDate(startDate);
+  return [
+    h("header", { class: "titre" },
+      h("div", { class: "ligne" }, h("h1", {}, next === today ? "Hier" : short(date)), h("button", { class: "bouton secondaire petit", id: "retour-aujourdhui", onclick: open(null) }, "Aujourd'hui")),
+      h("p", { class: "discret" }, `${capital(longDate(date))}. Ce que tu changes ici compte dans tes bilans.`)),
+    h("nav", { class: "duo", "aria-label": "Jours" },
+      h("button", { class: "bouton secondaire", id: "jour-avant", disabled: previous < startDate, onclick: open(previous) }, `‹ ${short(previous)}`),
+      h("button", { class: "bouton secondaire", id: "jour-apres", onclick: open(last ? null : next) }, `${last ? "Aujourd'hui" : short(next)} ›`)),
+    columns(
+      [todayWeight(date, programPosition(startDate, date)), todayMeals(date)],
+      [state.sessions.filter((s) => s.completed && s.date === date).map(recapCard), todayHabits(date)]),
+  ];
+}
+
 function viewToday() {
+  if (ui.fix) return viewFix();
   const today = todayKey();
   const { startDate } = state.profile;
   const position = programPosition(startDate, today);
+  if (ui.day && ui.day >= startDate && ui.day < today) return viewPastDay(ui.day);
+  // Séance finie aujourd'hui, ou à l'instant si elle a été commencée avant minuit.
+  const finished = state.sessions.findLast((s) => s.completed && (s === ui.recap || s.date === today));
 
   if (position.phase === "avant") {
     return [
@@ -603,8 +708,8 @@ function viewToday() {
     todayPoster(today, position),
     installCard(),
     columns(
-      [welcomeCard(), position.dayIndex === 6 && exportReminder(), todayMeals(today)],
-      [todayHabits(today), todayWeight(today, position)]),
+      [welcomeCard(), finished && recapCard(finished), todayWeight(today, position), position.dayIndex === 6 && exportReminder(), todayMeals(today)],
+      [todayHabits(today)]),
   ];
 }
 
@@ -629,7 +734,7 @@ function finalReview(today) {
 
   return [
     h("section", { class: "affiche" },
-      h("p", { class: "affiche-date" }, longDate(today)),
+      posterDate(today),
       h("div", { class: "affiche-semaine" }, h("h1", {}, "Bilan final"), barbell(WEEK_COUNT)),
       h("p", {}, `Les 5 semaines se sont terminées ${longDate(endDate(startDate))}.`)),
     activeSession() && h("section", { class: "carte" },
@@ -723,6 +828,7 @@ function viewWorkoutList() {
         h("span", { class: "ligne" }, h("strong", {}, workout.name), h("span", { class: "discret" }, status)),
         h("p", { class: "discret" }, `${workout.focus}. Environ ${durationText(sessionMinutes(workout, week))}.`),
         exerciseTable(workout, week),
+        session && h("button", { class: "bouton secondaire", id: `corriger-${workout.id}`, onclick: () => openFix(session) }, "Corriger cette séance"),
         running && !session && h("button", {
           class: isToday ? "bouton" : "bouton secondaire", id: `lancer-${workout.id}`, onclick: () => startWorkout(workout.id),
         }, `Commencer ${workout.name}`));
@@ -949,6 +1055,7 @@ function viewSession(session) {
 
 function viewWorkout() {
   if (ui.settings) return viewSettings();
+  if (ui.fix) return viewFix();
   const session = activeSession();
   if (!session) return viewWorkoutList();
   state.active ??= newActive();
@@ -1211,14 +1318,7 @@ function strengthCard() {
     .map((id) => ({ id, list: history(id, running) }))
     .filter(({ list }) => list.length)
     .map(({ id, list }) => {
-      let trend = "1 séance";
-      if (list.length > 1) {
-        const diff = comparePerformances(list[0], list.at(-1));
-        const parts = [];
-        if (diff.kg) parts.push(signed(diff.kg, "kg", 2));
-        if (diff.reps) parts.push(signed(diff.reps, Math.abs(diff.reps) > 1 ? "reps" : "rep", 0));
-        trend = parts.join(", ") || "Stable";
-      }
+      const trend = list.length > 1 ? trendText(comparePerformances(list[0], list.at(-1))) : "1 séance";
       return h("li", {},
         h("div", { class: "ligne" }, h("strong", {}, exerciseName(id)), h("span", {}, trend)),
         h("span", { class: "discret" }, `${shortDate(list.at(-1).date)} : ${setsText(list.at(-1).sets)}`));
@@ -1492,7 +1592,7 @@ function renderTimer() {
     box.append(
       h("div", { class: "chrono-texte", role: "timer" }, h("strong", { id: "chrono-temps" }), h("span", { id: "chrono-message" })),
       h("button", {
-        class: "bouton petit", id: "chrono-plus", "aria-label": "30 secondes de repos en plus",
+        class: "bouton petit voile", id: "chrono-plus", "aria-label": "30 secondes de repos en plus",
         onclick: () => update((s) => { s.active.restEndsAt += REST_MORE * 1000; s.active.restSec += REST_MORE; }),
       }, "+ 30 s"),
       h("button", { class: "bouton clair petit", id: "chrono-fin", onclick: () => update((s) => { s.active.restEndsAt = null; }) }),

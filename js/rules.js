@@ -327,6 +327,27 @@ export function weekScore({ startDate, days, sessions, goal }, week) {
 
 /* ---------- Bilan final et calculs du profil ---------- */
 
+/**
+ * Bilan d'une séance : chaque exercice noté, comparé à la fois d'avant (à nombre de séries égal).
+ * up = en hausse ; record = charge jamais atteinte sur cet exercice ; first = pas encore de comparaison.
+ */
+export function sessionRecap(session, { sessions, workouts, startDate }) {
+  const place = sessions.indexOf(session);
+  const earlier = sessions.filter((s, i) => s.date < session.date || (s.date === session.date && i < place));
+  const top = (sets) => Math.max(...sets.map((set) => set.kg));
+  const done = session.exercises.filter((entry) => entry.sets.length);
+  return {
+    sets: done.reduce((total, entry) => total + entry.sets.length, 0),
+    exercises: done.map((entry) => {
+      const past = performancesOf(entry.id, { sessions: earlier, workouts, startDate });
+      const max = top(entry.sets);
+      if (!past.length) return { id: entry.id, kg: 0, reps: 0, max, first: true, up: false, record: false };
+      const diff = comparePerformances(past.at(-1), entry);
+      return { id: entry.id, ...diff, max, first: false, up: diff.kg > 0 || (diff.kg === 0 && diff.reps > 0), record: max > Math.max(...past.map((p) => top(p.sets))) };
+    }),
+  };
+}
+
 export function hasImproved(performances) {
   const diff = comparePerformances(performances[0], performances.at(-1));
   return diff.kg > 0 || (diff.kg === 0 && diff.reps > 0);

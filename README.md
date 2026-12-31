@@ -65,6 +65,13 @@ Chaque exercice et chaque remplacement a son animation : en séance (toucher l'i
 
 Les animations montrent le geste général. Pour les réglages d'une machine ou un doute sur la technique, demander à un coach de la salle.
 
+## Rattraper un oubli
+
+- **Aujourd'hui → ‹ Hier** : repas, compléments, sommeil et poids d'un jour passé, jusqu'au début du programme. Le lendemain des 5 semaines, le dernier jour reste ouvert.
+- **Corriger** une séance finie : dans le bilan affiché après la séance, dans le jour passé, ou dans **Séances** pour la semaine en cours. On peut changer une charge ou des reps, ajouter ou retirer une série, ajouter un exercice oublié, ou supprimer la séance.
+- Les scores, les moyennes et les conseils se recalculent tout seuls.
+- Le bilan de séance compare chaque exercice à la fois d'avant. « Record » : charge jamais atteinte sur cet exercice.
+
 ## Utiliser deux appareils
 
 Chaque appareil a ses propres données. Pour les réunir : **Progrès → Réglages → Exporter** sur le premier, envoyer le fichier au second, puis **Importer → Fusionner**. Refaire dans l'autre sens pour que les deux soient identiques.
