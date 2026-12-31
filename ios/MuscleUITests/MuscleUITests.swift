@@ -33,8 +33,12 @@ final class MuscleUITests: XCTestCase {
         app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    private func assertAppears(_ element: XCUIElement, _ name: String, within seconds: TimeInterval = 20) {
-        if !element.waitForExistence(timeout: seconds) {
+    /// Le premier lancement sur un simulateur neuf est lent : 60 s, et le temps réel est écrit dans le journal.
+    private func assertAppears(_ element: XCUIElement, _ name: String, within seconds: TimeInterval = 60) {
+        let start = Date()
+        if element.waitForExistence(timeout: seconds) {
+            print("Écran : « \(name) » après \(Int(Date().timeIntervalSince(start).rounded())) s")
+        } else {
             capture("echec")
             XCTFail("\(name) absent. Écran : \(app.debugDescription.prefix(6000))")
         }
