@@ -143,7 +143,7 @@ Ce découpage remplace les 4 séances Haut / Bas de la section 2 de la spec, qui
 
 - Les macros se calculent à partir des aliments (`FOODS`, valeurs moyennes pour 100 g) et des quantités.
 - Les portions conseillées suivent le profil : dépense estimée (Mifflin-St Jeor × 1,5 à 1,6 selon le nombre de séances) + 280 kcal. Le riz rattrape les arrondis.
-- Le deuxième repas copie le déjeuner : on cuisine une fois pour deux boîtes. **Modifier** change les aliments et les quantités ; les courses suivent.
+- Le deuxième repas copie le déjeuner : on cuisine une fois pour deux boîtes. Tant que les deux sont identiques, sa liste est repliée (**Voir ou modifier**). **Modifier** change les aliments et les quantités ; les courses suivent.
 - L'ajustement du bilan de poids (150 kcal) se fait sur l'avoine du shake.
 - Compléments : l'appli rappelle ceux qui sont cochés dans **Repas → Compléments**, avec le repas qui convient.
 

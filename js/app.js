@@ -468,11 +468,10 @@ function todayPoster(today, position) {
         h("h1", { class: "affiche-titre" }, workout.name),
         h("p", {}, `${workout.focus}.`),
         h("p", {}, `Environ ${durationText(sessionMinutes(workout, position.week))}, ${workout.exercises.length} exercices`),
+        h("p", {}, `But de la semaine : ${small(WEEKS[position.week - 1].goal)}.`),
         plan.late && h("p", {}, `Prévue ${dayName(workout.day)}, décalée à aujourd'hui.`),
         today.endsWith("-01-01") && h("p", {}, TEXTS.holiday)),
-      h("div", {},
-        weekPlan(position.week),
-        h("button", { class: "bouton clair", id: "commencer", onclick: () => startWorkout(workout.id) }, "Commencer la séance")),
+      h("div", {}, h("button", { class: "bouton clair", id: "commencer", onclick: () => startWorkout(workout.id) }, "Commencer la séance")),
     ];
   } else if (plan.status === "fait") {
     body = h("div", {},
@@ -1156,16 +1155,21 @@ function mealEditor(meal) {
   ];
 }
 
-function mealCard(meal, base) {
+// `same` : ce repas est la même boîte que le déjeuner, sa liste est repliée.
+function mealCard(meal, base, same) {
   const editing = ui.editMeal === meal.id;
   const pills = SUPPLEMENTS.filter((s) => s.moment === meal.id && state.plan.supplements.includes(s.id)).map((s) => small(s.name));
-  return h("article", { class: "repas" },
-    h("div", { class: "ligne" }, h("h2", {}, meal.name), h("strong", {}, `${meal.kcal} kcal`)),
-    meal.note && h("p", { class: "discret" }, meal.note, "."),
+  const note = [same && "Même boîte qu'à midi", meal.note].filter(Boolean).join(". ");
+  const content = [
     editing ? mealEditor(base) : h("ul", {}, meal.items.map((item) => h("li", {}, foodText(item)))),
     pills.length > 0 && !editing && h("p", { class: "avec" }, h("strong", {}, "Avec : "), `${listText(pills)}.`),
-    h("p", { class: "discret" }, macros(meal)),
-    h("button", { class: `bouton petit ${editing ? "" : "secondaire"}`, id: `modifier-${meal.id}`, onclick: () => { ui.editMeal = editing ? null : meal.id; render(); } }, editing ? "Terminé" : "Modifier"));
+    h("div", { class: "ligne" }, h("p", { class: "discret" }, macros(meal)),
+      h("button", { class: `bouton petit ${editing ? "" : "secondaire"}`, id: `modifier-${meal.id}`, onclick: () => { ui.editMeal = editing ? null : meal.id; render(); } }, editing ? "Terminé" : "Modifier")),
+  ];
+  return h("article", { class: "repas" },
+    h("div", { class: "ligne" }, h("h2", {}, meal.name), h("strong", {}, `${meal.kcal} kcal`)),
+    note && h("p", { class: "discret" }, note, "."),
+    same && !editing ? fold("meme-boite", "Voir ou modifier", content) : content);
 }
 
 function menuView() {
@@ -1177,6 +1181,8 @@ function menuView() {
   const goal = target.kcal.value + adjustment;
   const gap = total.kcal - goal;
   const cooking = cookingFor(list);
+  const lunch = list.find((meal) => meal.id === "midi");
+  const sameAsLunch = (meal) => meal.id === "collation" && JSON.stringify(meal.items) === JSON.stringify(lunch.items);
   const rows = [["Calories", target.kcal, "kcal"], ["Protéines", target.prot, "g"], ["Glucides", target.gluc, "g"], ["Lipides", target.lip, "g"], ["Eau", target.water, "L"]];
   const shift = (key) => (key === "Calories" ? adjustment : key === "Glucides" ? Math.round((adjustment / 4) / 5) * 5 : 0);
   return [
@@ -1190,7 +1196,7 @@ function menuView() {
         : `Environ ${fr(gap, 0)} kcal de plus que ta cible de ${fr(goal, 0)} kcal : tu risques de prendre du gras.`),
       total.prot < target.prot.min && h("p", { class: "note orange" }, `Pas assez de protéines : vise au moins ${target.prot.min} g.`),
       cooking.length > 0 && [h("h3", {}, "Cuisine une seule fois"), h("p", {}, `${capital(listText(cooking.map(foodText)))}.`), h("p", { class: "discret" }, NOTES.boxes)]),
-    h("section", { class: "groupe tuiles" }, list.map((meal, i) => mealCard(meal, base[i]))),
+    h("section", { class: "groupe tuiles" }, list.map((meal, i) => mealCard(meal, base[i], sameAsLunch(meal)))),
     h("p", { class: "discret" }, NOTES.raw, " ", NOTES.restDays),
     h("section", { class: "groupe" }, fold("echanges", "Si je n'ai pas…",
       h("dl", { class: "echanges" }, [...new Set(list.flatMap((meal) => meal.items.map((item) => item.food)))].map((id) => {
@@ -1345,11 +1351,14 @@ function scoreCard(week, position) {
     fold("proteines", "C'est quoi, « protéines OK » ?", h("p", {}, "Au moins 3 repas cochés sur 4. Le shake du soir compte pour un repas.")));
 }
 
+const RECENT = 6; // exercices montrés d'emblée : 2 ou 3 colonnes pleines sur iPad
+
 function strengthCard() {
   const running = activeSession();
   const rows = knownExerciseIds()
     .map((id) => ({ id, list: history(id, running) }))
     .filter(({ list }) => list.length)
+    .sort((a, b) => b.list.at(-1).date.localeCompare(a.list.at(-1).date))
     .map(({ id, list }) => {
       const trend = list.length > 1 ? trendText(comparePerformances(list[0], list.at(-1))) : "1 séance";
       return h("li", {},
@@ -1359,14 +1368,18 @@ function strengthCard() {
   return h("section", { class: "carte" },
     h("h2", {}, "Progression par exercice"),
     rows.length
-      ? [h("p", { class: "discret" }, "Depuis ta première séance, à nombre de séries égal."), h("ul", { class: "force" }, rows)]
+      ? [
+        h("p", { class: "discret" }, "Les derniers travaillés d'abord. Écart depuis ta première séance, à nombre de séries égal."),
+        h("ul", { class: "force" }, rows.slice(0, RECENT)),
+        rows.length > RECENT && fold("exercices", `Voir les autres (${rows.length - RECENT})`, h("ul", { class: "force" }, rows.slice(RECENT))),
+      ]
       : h("p", { class: "discret" }, "Tes exercices apparaîtront ici après ta première séance."));
 }
 
 const MEASURE_NAMES = { armCm: "Bras", chestCm: "Poitrine", waistCm: "Taille", thighCm: "Cuisse" };
 const MEASURE_WEEKS = [1, 3, 5];
 
-function measurementsCard(today, kind = "") {
+function measurementsCard(today) {
   const { startDate } = state.profile;
   const { phase, week } = programPosition(startDate, today);
   const editable = phase !== "avant" && MEASURE_WEEKS.includes(week) ? week : null;
@@ -1380,7 +1393,7 @@ function measurementsCard(today, kind = "") {
     entry[key] = value;
     if (MEASURES.every((k) => entry[k] === null)) state.measurements = state.measurements.filter((m) => m !== entry);
   };
-  return h("section", { class: `carte ${kind}` },
+  return h("section", { class: "carte" },
     h("h2", {}, "Mensurations"),
     h("p", { class: "discret" }, editable
       ? `Facultatif, en cm. Mesure-toi cette semaine, et prends une photo.`
@@ -1405,7 +1418,7 @@ function viewProgress() {
   return [
     h("header", { class: "titre ligne" }, h("h1", {}, "Progrès"),
       h("button", { class: "bouton secondaire petit", id: "reglages", onclick: () => { ui.settings = true; render({ top: true }); } }, "Réglages")),
-    columns([weightMessage(week), chartCard(position)], [scoreCard(week, position), measurementsCard(today, "en-dernier")]),
+    columns([weightMessage(week), chartCard(position)], [scoreCard(week, position), measurementsCard(today)]),
     strengthCard(),
   ];
 }
@@ -1716,7 +1729,7 @@ const ICONS = {
 };
 const TABS = {
   aujourdhui: ["Aujourd'hui", viewToday],
-  seance: ["Séance", viewWorkout],
+  seance: ["Séances", viewWorkout],
   repas: ["Repas", viewFood],
   progres: ["Progrès", viewProgress],
 };

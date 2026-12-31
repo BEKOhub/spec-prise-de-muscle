@@ -57,7 +57,7 @@ export const FOODS = {
 export const MEALS = [
   { id: "matin", name: "Petit-déjeuner", note: "" },
   { id: "midi", name: "Déjeuner", note: "Première boîte, avec la salade fraîche" },
-  { id: "collation", name: "Deuxième repas", note: "Même plat, deuxième boîte. L'idéal : 2 h avant la séance, ou juste après" },
+  { id: "collation", name: "Deuxième repas", note: "L'idéal : 2 h avant la séance, ou juste après" },
   { id: "soir", name: "Shake du soir", note: "Pas de repas le soir. Mixe tout, puis bois-le 1 h avant de dormir, ou après une séance du soir" },
 ];
 export const MEAL_IDS = MEALS.map((meal) => meal.id);

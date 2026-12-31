@@ -76,7 +76,7 @@ final class MuscleUITests: XCTestCase {
         app.terminate()
         open(fresh: false)
         assertAppears(button("Passer"), "chrono après réouverture")
-        app.webViews.buttons["Séance"].firstMatch.tap()
+        app.webViews.buttons["Séances"].firstMatch.tap()
         assertAppears(button("Valider la série 2"), "Valider la série 2 après réouverture")
 
         // Appli quittée : l'iPhone prévient à la fin du repos (2 min 30).

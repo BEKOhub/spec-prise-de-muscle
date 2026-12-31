@@ -2,7 +2,7 @@
 
 31 décembre 2026, version 1.1. Audit fait sur les vrais écrans de l'appli (téléphone et iPad, clair et sombre) avec des données d'exemple.
 
-> **Suivi :** les lots 1 (n° 4, 5, 7, 10 et 12), 2 (n° 2, 3 et 9) et 3 (n° 1, 6, 14 et 17) sont faits dans la version 1.2. Deux défauts trouvés en route sont corrigés aussi : une charge à 3 chiffres dépassait de la case de sa série, et les boutons des jours faisaient 42 px de large sur un iPad vertical. Il reste le lot 4. Le reste du document décrit la version 1.1.
+> **Suivi :** les 17 points, en 4 lots, sont faits dans la version 1.2. Sur un téléphone de 390 × 785, Progrès passe de 5 à 2,9 écrans et le menu de 3,1 à 2,8. Seul écart : Progrès montre 6 exercices au lieu de 5, pour remplir 2 ou 3 colonnes sur iPad. Deux défauts trouvés en route sont corrigés aussi : une charge à 3 chiffres dépassait de la case de sa série, et les boutons des jours faisaient 42 px de large sur un iPad vertical. Le reste du document décrit la version 1.1.
 
 ## Verdict
 
@@ -88,7 +88,7 @@
 | **1. À la salle (fait, version 1.2)** | 4, 5, 10, 7, 12 | Petites corrections, utiles dès la prochaine séance |
 | **2. Un suivi juste (fait, version 1.2)** | 2, 3, 9 | Le conseil sur les calories dépend de ces données |
 | **3. Pour tout le monde (fait, version 1.2)** | 1, 6, 17, 14 | À finir avant de donner l'appli à quelqu'un d'autre |
-| **4. Alléger** | 8, 11, 13, 15, 16 | Du confort, sans urgence |
+| **4. Alléger (fait, version 1.2)** | 8, 11, 13, 15, 16 | Du confort, sans urgence |
 
 **À ne pas ajouter :** un réseau social, des badges ou une base de milliers d'aliments. L'appli est bonne parce qu'elle dit quoi faire aujourd'hui et rien de plus.
 

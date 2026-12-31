@@ -7,6 +7,7 @@
   --encre: #14191f;
   --encre-2: #56616d;
   --trait: #d5dce3;
+  --tiret: #76838f;
   --bleu: #0b4a94;
   --bleu-doux: #e3edf9;
   --sur-bleu: #ffffff;
@@ -32,6 +33,7 @@
     --encre: #edf1f5;
     --encre-2: #a0abb7;
     --trait: #2e363f;
+    --tiret: #667380;
     --bleu: #2467b8;
     --bleu-doux: #17293f;
     --lien: #82b8f5;
@@ -86,7 +88,6 @@ body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(9.75rem + env(safe
 
 /* Regroupements utiles seulement sur iPad : sur téléphone, ils n'existent pas pour la mise en page. */
 .colonnes, .colonne, .seance-ecran, .affiche-corps, .affiche-corps > div { display: contents; }
-.en-dernier { order: 1; } /* téléphone : mensurations tout en bas de Progrès */
 
 /* ---------- Affiche du jour ---------- */
 .affiche {
@@ -107,8 +108,6 @@ body:has(#chrono:not([hidden])) #ecran { padding-bottom: calc(9.75rem + env(safe
 .affiche .affiche-titre {
   color: #fff; font-size: min(3.25rem, 17vw); line-height: 1; font-weight: 800; letter-spacing: -0.035em; margin-top: 0.875rem;
 }
-.affiche .faits { margin-top: 0.625rem; }
-.affiche .faits dt { color: var(--affiche-2); }
 .affiche .bouton { margin-top: 0.875rem; }
 .barre { width: 7.375rem; height: 3.125rem; flex: none; }
 .barre .tige { fill: var(--affiche-2); }
@@ -210,7 +209,10 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .pli[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .pli summary .ligne { flex: 1; }
 .pli-corps { padding: 0 1rem 1rem; display: grid; gap: 0.625rem; grid-template-columns: minmax(0, 1fr); }
-.carte .pli summary, .carte .pli-corps { padding-left: 0; padding-right: 0; }
+.carte .pli summary, .carte .pli-corps, .repas .pli summary, .repas .pli-corps { padding-left: 0; padding-right: 0; }
+.repas .pli { border: 0; }
+.repas .pli summary { min-height: 2.75rem; padding-block: 0; }
+.repas .pli-corps { padding-bottom: 0.25rem; }
 .carte .pli-corps { padding-bottom: 0.25rem; }
 .exercices { list-style: none; display: grid; gap: 0.75rem; }
 .exercices li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
@@ -251,7 +253,7 @@ p.note.orange:not(:has(.pastille)) { display: block; }
 .derniere { color: var(--encre-2); }
 .derniere strong { color: var(--encre); display: inline-block; }
 .series { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.375rem; }
-.serie { min-height: 3.5rem; border: 1.5px dashed var(--trait); border-radius: 0.625rem; background: none; padding: 0.25rem 2px; display: grid; align-content: center; justify-items: center; container-type: inline-size; }
+.serie { min-height: 3.5rem; border: 1.5px dashed var(--tiret); border-radius: 0.625rem; background: none; padding: 0.25rem 2px; display: grid; align-content: center; justify-items: center; container-type: inline-size; }
 .serie small { font-size: 0.75rem; color: var(--encre-2); }
 .serie strong { font-size: 0.9375rem; font-size: clamp(0.75rem, 19cqi, 0.9375rem); min-height: 1.4em; white-space: nowrap; }
 .serie.faite { border: 1.5px solid transparent; background: var(--surface); }
@@ -319,7 +321,6 @@ dialog.mouvement-grand { width: min(34rem, calc(100vw - 1.5rem)); }
 .repas { padding: 0.875rem 1rem; border-top: 1px solid var(--trait); display: grid; gap: 0.375rem; }
 .repas:first-child { border-top: 0; }
 .repas ul { list-style: none; }
-.repas > .bouton { justify-self: start; }
 .aliments { display: grid; gap: 0.5rem; }
 .aliments li { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem 3.75rem 2.75rem; align-items: center; gap: 0.25rem; }
 .aliments .champ-boite { padding: 0 0.5rem; margin-right: 0.25rem; }
@@ -432,7 +433,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .serre .carte { padding: 14px; }
 .serre .pli summary { padding-inline: 14px; }
 .serre .pli-corps { padding: 0 14px 14px; }
-.serre .carte .pli summary, .serre .carte .pli-corps { padding-inline: 0; }
+.serre :is(.carte, .repas) .pli summary, .serre :is(.carte, .repas) .pli-corps { padding-inline: 0; }
 .serre .bouton { padding: 10px 14px; }
 .serre h1 { font-size: min(1.625rem, 12vw); }
 .serre .duo, .serre .trio, .serre .jauges, .serre .segments, .serre .pesee, .serre .faits div { grid-template-columns: minmax(0, 1fr); }
