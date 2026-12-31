@@ -7,6 +7,7 @@
 export const BODY = {
   hipX: 0.1, shoulderX: 0.185, waist: 0.2, chest: 0.3, neck: 0.1,
   thigh: 0.43, shin: 0.42, upperArm: 0.3, foreArm: 0.33, // avant-bras jusqu'au creux de la main
+  palm: 0.075, // poignet jusqu'au creux de la main
   sole: 0.08, ball: 0.13, // hauteur de cheville, distance cheville-avant du pied
 };
 export const TORSO = BODY.waist + BODY.chest;
@@ -42,6 +43,7 @@ function bend(from, to, first, second, pole) {
 /**
  * @param pose { hip: [y, z], lean, round, head, arm, leg, arm2, leg2 }
  *   arm : { to | rel | chest, pole } (la main va à un point) ou { u, f } (directions du bras et de l'avant-bras)
+ *   wrist, avec l'une ou l'autre : degrés de flexion du poignet, vers le haut si positif (main dans l'axe sinon)
  *   leg : { to, pole, toe, yaw } (cheville posée) ou { u, f, point } (directions de la cuisse et du tibia)
  */
 export function solve(pose) {
@@ -72,6 +74,12 @@ export function solve(pose) {
       arm = { shoulder, elbow: middle, hand: end, front: across([-pole[0], -pole[1], -pole[2]], unit(sub(middle, shoulder))), miss };
     }
     arm.fore = unit(sub(arm.hand, arm.elbow));
+    arm.palm = arm.fore;
+    if (spec.wrist) {
+      const w = rad(spec.wrist);
+      arm.palm = unit(add(arm.fore.map((v) => v * Math.cos(w)), unit(cross(arm.fore, [1, 0, 0])), Math.sin(w)));
+      arm.hand = add(add(arm.hand, arm.fore, -BODY.palm), arm.palm, BODY.palm);
+    }
 
     const socket = add(pelvis.p, [side * BODY.hipX, 0, 0]);
     const step = (side < 0 && pose.leg2) || pose.leg;

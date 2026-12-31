@@ -179,7 +179,7 @@ describe("Programme", () => {
   test("6 jours : chaque muscle 2 à 3 fois, les épaules à chaque séance, un volume de débutant", () => {
     const workouts = programFor(DEFAULT_TRAINING, DEFAULT_START);
     const { sets, times } = volume(workouts);
-    for (const muscle of ["pecs", "dos", "quadriceps", "ischios", "biceps", "triceps", "mollets"]) {
+    for (const muscle of ["pecs", "dos", "quadriceps", "ischios", "biceps", "triceps", "mollets", "avantbras"]) {
       assert.equal(times[muscle], 3, muscle);
       assert.ok(sets[muscle] >= 9 && sets[muscle] <= 20, `${muscle} : ${sets[muscle]}`);
     }
@@ -192,18 +192,24 @@ describe("Programme", () => {
   });
 
   test("6 jours : 60 à 75 min une fois lancé, moins en semaine 1", () => {
-    for (const w of programFor(DEFAULT_TRAINING, DEFAULT_START)) {
-      const [first, then] = [sessionMinutes(w, 1), sessionMinutes(w, 2)];
-      assert.ok(then >= 60 && then <= 75 && first < then, `${w.name} : ${first}, ${then}`);
+    for (const focus of Object.keys(FOCUS)) {
+      for (const w of programFor({ ...DEFAULT_TRAINING, focus }, DEFAULT_START)) {
+        const [first, then] = [sessionMinutes(w, 1), sessionMinutes(w, 2)];
+        assert.ok(then >= 60 && then <= 75 && first < then, `${w.name}, ${focus} : ${first}, ${then}`);
+      }
     }
   });
 
-  test("tous les programmes : aucun muscle oublié, 75 min au plus, 5 ou 6 exercices", () => {
+  test("tous les programmes : aucun muscle oublié, 75 min au plus, 5 à 7 exercices", () => {
     for (const days of Object.values(DAYS)) {
       const workouts = programFor({ ...DEFAULT_TRAINING, days }, START);
       const { sets } = volume(workouts);
-      for (const muscle of ["pecs", "dos", "epaules", "quadriceps", "ischios", "fessiers", "mollets", "biceps", "triceps", "abdos"]) assert.ok(sets[muscle] >= 3, `${days.length} jours, ${muscle}`);
-      for (const w of workouts) assert.ok(sessionMinutes(w, 2) <= 75 && [5, 6].includes(w.exercises.length), w.name);
+      for (const muscle of ["pecs", "dos", "epaules", "quadriceps", "ischios", "fessiers", "mollets", "biceps", "triceps", "abdos", "avantbras"]) assert.ok(sets[muscle] >= 3, `${days.length} jours, ${muscle}`);
+      for (const w of workouts) assert.ok(sessionMinutes(w, 2) <= 75 && [5, 6, 7].includes(w.exercises.length), w.name);
+      for (const w of workouts) {
+        const grip = w.exercises.findIndex((e) => MOVES[e.id].main.includes("avantbras"));
+        assert.ok(grip === -1 || grip === w.exercises.length - 1, `${w.name} : les avant-bras en dernier`);
+      }
     }
   });
 
@@ -745,6 +751,16 @@ describe("Mouvements 3D", () => {
         a.forEach((p, i) => assert.ok(Math.hypot(...p.map((v, k) => v - b[i][k])) < 0.16, `${id} saute vers t = ${t}`));
         assert.deepEqual(pieces(t), first, id);
       }
+    }
+  });
+
+  test("poignets : les avant-bras ne bougent pas, les mains montent", () => {
+    for (const id of ["curl-poignets", "extension-poignets", "curl-poignets-poulie"]) {
+      const [low, high] = [0, 1].map((t) => solve(MOVES[id].pose(t)).arms);
+      low.forEach((arm, i) => {
+        assert.deepEqual([arm.elbow, arm.fore], [high[i].elbow, high[i].fore], id);
+        assert.ok(high[i].hand[1] - arm.hand[1] > 0.09, id);
+      });
     }
   });
 

@@ -4,11 +4,12 @@
 // main / also : muscles principaux et muscles qui aident (noms dans MUSCLES).
 // lower : le geste commence par la descente. walk : t avance en boucle, sans retour.
 // yaw : angle de vue de départ, en degrés (0 = de face, 90 = de côté). room : recul de la vue pour une grande machine.
+// look : { at, radius }, vue rapprochée sur une partie du corps.
 
 import { BODY, TORSO, add, cross, frontOf, mix, onBall, swing, unit, upOf } from "../js/pose.js";
 
 export const MUSCLES = {
-  pecs: "pectoraux", dos: "dos", trapezes: "haut du dos", epaules: "épaules", biceps: "biceps", triceps: "triceps",
+  pecs: "pectoraux", dos: "dos", trapezes: "haut du dos", epaules: "épaules", biceps: "biceps", triceps: "triceps", avantbras: "avant-bras",
   abdos: "abdos", lombaires: "bas du dos", fessiers: "fessiers", quadriceps: "quadriceps", ischios: "arrière des cuisses", mollets: "mollets",
 };
 
@@ -101,6 +102,17 @@ function pressMachine(plate) {
 }
 
 const CURL_ARM = (t, x = 0.06) => ({ u: swing(mix(-3, 12, t), x), f: swing(mix(12, 142, t), x) });
+// Assis, avant-bras posés sur les cuisses : seules les mains bougent. La vue se rapproche d'elles.
+const ON_THIGHS = (wrist, x = 0.03) => seated(0.48, {
+  lean: 34, head: 10, arm: { u: [x, -0.95, -0.3], f: [x / 2, -0.1, 1], wrist }, leg: { to: [0.23, BODY.sole, 0.44], pole: [0.25, 0.6, 1], yaw: 14 },
+});
+const WRIST_LOOK = { at: [0, 0.72, 0.3], radius: 0.6 };
+const smallDumbbells = (j) => j.arms.flatMap((arm) => dumbbell(arm.hand, X, 0.85));
+// Doigts refermés sur la prise, vus du dessus quand les paumes sont en haut.
+const fingers = (j) => j.arms.flatMap((arm) => [-0.024, -0.008, 0.008, 0.024].map((x) => {
+  const top = add(add(arm.hand, X, x), cross(arm.palm, X), 0.036);
+  return rod(add(top, arm.palm, 0.034), add(top, arm.palm, -0.014), 0.009, "mat");
+}));
 const PULLDOWN = (t, x, reach) => seated(0.48, {
   lean: mix(-2, -14, t), leg: { to: [0.17, BODY.sole, 0.4], pole: [0.1, 0.8, 1] },
   arm: { to: mix([x, 1.08 + reach, 0.12], [x, 1.13, 0.16], t), pole: [0.5, -1, -0.35] },
@@ -218,7 +230,7 @@ export const MOVES = {
     pose: (t) => standing({ lean: 1, arm: CURL_ARM(t, 0.1) }), gear: (j) => dumbbells(j, X),
   },
   "curl-marteau": {
-    main: ["biceps"], yaw: 48,
+    main: ["biceps"], also: ["avantbras"], yaw: 48,
     pose: (t) => standing({ lean: 1, arm: CURL_ARM(t, 0.1) }), gear: (j) => dumbbells(j),
   },
   "curl-poulie": {
@@ -233,6 +245,23 @@ export const MOVES = {
       const elbow = mix(j.arms[0].elbow, j.arms[1].elbow, 0.5);
       return [...seat(0.46), box(add(mix(elbow, mix(j.arms[0].shoulder, j.arms[1].shoulder, 0.5), 0.36), [0, -0.075, -0.07]), [0.56, 0.07, 0.36], -42), rod([0, 0.03, 0.34], add(elbow, [0, -0.12, -0.06]), 0.028), ...barbell(middle(j), { len: 1.1, plate: 0.11 })];
     },
+  },
+  "curl-inverse": {
+    main: ["avantbras"], also: ["biceps"], yaw: 48,
+    pose: (t) => standing({ lean: 1, arm: CURL_ARM(t, 0.03) }), gear: (j) => barbell(middle(j), { len: 1.1, plate: 0.11 }),
+  },
+  "curl-poignets": {
+    main: ["avantbras"], yaw: 66, look: WRIST_LOOK,
+    pose: (t) => ON_THIGHS(mix(-55, 45, t)), gear: (j) => [...seat(0.48), ...smallDumbbells(j), ...fingers(j)],
+  },
+  "extension-poignets": {
+    main: ["avantbras"], yaw: 66, look: WRIST_LOOK,
+    pose: (t) => ON_THIGHS(mix(-50, 38, t)), gear: (j) => [...seat(0.48), ...smallDumbbells(j)],
+  },
+  "curl-poignets-poulie": {
+    main: ["avantbras"], yaw: 60, look: { at: [0, 0.68, 0.42], radius: 0.78 },
+    pose: (t) => ON_THIGHS(mix(-55, 45, t), 0),
+    gear: (j, t) => [...seat(0.48), ...tower({ z: 1.2, height: 1.9, pulley: [0, 0.16, 1.01], lift: t * 0.3 }), cable([0, 0.16, 0.99], middle(j)), bar(middle(j), 0.29, 0.016), ...fingers(j)],
   },
   "extension-triceps-poulie": {
     main: ["triceps"], yaw: 62,

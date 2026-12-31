@@ -108,6 +108,9 @@ const MUSCLE_SHAPES = [
   ["belly", "fessiers", [0.07, -0.01, -0.05], [0.078, 0.09, 0.072], true],
 ];
 
+// L'avant-bras a des muscles tout autour : une enveloppe qui suit sa forme et s'arrête avant le poignet.
+const FOREARM_MUSCLE = [[-0.008, 0.026], [0.005, 0.041], [0.03, 0.0455], [0.08, 0.0495], [0.15, 0.042], [0.205, 0.033], [0.216, 0.024]];
+
 // Muscles plats du torse, des deux côtés.
 const PLATES = [
   ["chest", "pecs", { angle: 39, spread: 37, y: 0.19, tall: 0.076, thick: 0.017 }],
@@ -173,6 +176,7 @@ export function createPlayer(canvas) {
         muscles.push({ m, muscle });
       }
     }
+    if (kind === "foreArm") muscles.push({ m: mesh(lathe(FOREARM_MUSCLE), materials.body, group), muscle: "avantbras" });
     for (const [part, muscle, zone] of PLATES) {
       if (part !== kind) continue;
       for (const s of [1, -1]) {
@@ -203,7 +207,7 @@ export function createPlayer(canvas) {
     j.arms.forEach((arm, i) => {
       place(parts[`upperArm${i}`], arm.shoulder, sub(arm.elbow, arm.shoulder), arm.front);
       place(parts[`foreArm${i}`], arm.elbow, arm.fore, arm.front);
-      place(parts[`hand${i}`], arm.hand, arm.fore, arm.front);
+      place(parts[`hand${i}`], arm.hand, arm.palm, arm.front);
     });
     j.legs.forEach((leg, i) => {
       place(parts[`thigh${i}`], leg.hip, sub(leg.knee, leg.hip), leg.front);
@@ -272,6 +276,7 @@ export function createPlayer(canvas) {
     box3.min.y = Math.min(box3.min.y, 0.02);
     const sphere = box3.getBoundingSphere(new THREE.Sphere());
     frame = { center: sphere.center.toArray(), radius: Math.max(sphere.radius * 1.04, 0.9) * (move.room ?? 1), size: box3.getSize(new THREE.Vector3()) };
+    if (move.look) Object.assign(frame, { center: move.look.at, radius: move.look.radius });
     floor.scale.setScalar(frame.radius * 1.5);
     floor.position.set(frame.center[0], 0, frame.center[2]);
   }

@@ -45,6 +45,10 @@ const EXERCISES = {
   "curl-poulie": ["Curl à la poulie", "machine", "curl-halteres"],
   "curl-marteau": ["Curl marteau", "haltere", "curl-pupitre", 10, 15, 75],
   "curl-pupitre": ["Curl au pupitre", "libre", "curl-marteau"],
+  "curl-poignets": ["Curl poignets (paumes en haut)", "haltere", "curl-poignets-poulie", 12, 20, 60],
+  "curl-poignets-poulie": ["Curl poignets à la poulie", "machine", "curl-poignets"],
+  "extension-poignets": ["Extension poignets (paumes en bas)", "haltere", "curl-inverse", 12, 20, 60],
+  "curl-inverse": ["Curl inversé (barre, paumes en bas)", "libre", "curl-marteau", 10, 15, 60],
   "crunch-poulie": ["Crunch à la poulie", "machine", "releve-genoux", 10, 15, 60],
   "releve-genoux": ["Relevé de genoux", "corps", "crunch-poulie", 10, 15, 60],
   "squat": ["Squat (barre, guidé ou goblet)", "libre", "hack-squat", 6, 10, 150],
@@ -81,18 +85,19 @@ const workout = (id, name, focus, list) => ({
 
 // Push et pull avec les jambes : l'avant des cuisses et les mollets en push, l'arrière des cuisses et les
 // fessiers en pull. Les épaules travaillent à chaque séance : côté et avant en push, arrière en pull.
+// Les avant-bras passent toujours en dernier : fatigués plus tôt, ils lâcheraient pendant les tirages.
 const PUSH_A = workout("push-a", "Push A", "Pectoraux, épaules, cuisses, triceps, mollets", `
   dc-halteres:3 dev-epaules-halteres:3 presse-cuisses:3 elevations-laterales:3 extension-triceps-poulie:3 mollets-debout:3`);
-const PULL_A = workout("pull-a", "Pull A", "Dos, arrière des cuisses, arrière des épaules, biceps, abdos", `
-  tirage-vertical:3 rowing-assis-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3 crunch-poulie:3`);
+const PULL_A = workout("pull-a", "Pull A", "Dos, arrière des cuisses, arrière des épaules, biceps, abdos, avant-bras", `
+  tirage-vertical:3 rowing-assis-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3 crunch-poulie:3 curl-poignets:3`);
 const PUSH_B = workout("push-b", "Push B", "Épaules, haut des pectoraux, cuisses, triceps, mollets", `
   machine-epaules:3 dev-incline-halteres:3 elevations-laterales:3 leg-extension:3 extension-triceps-tete:3 mollets-assis:3`);
-const PULL_B = workout("pull-b", "Pull B", "Dos, arrière des cuisses, fessiers, arrière des épaules, biceps, abdos", `
-  rowing-poitrine-appuyee:3 sdt-roumain-halteres:3 tirage-prise-neutre:3 oiseau-halteres:3 curl-marteau:3 releve-genoux:3`);
+const PULL_B = workout("pull-b", "Pull B", "Dos, arrière des cuisses, fessiers, arrière des épaules, biceps, abdos, avant-bras", `
+  rowing-poitrine-appuyee:3 sdt-roumain-halteres:3 tirage-prise-neutre:3 oiseau-halteres:3 curl-marteau:3 releve-genoux:3 extension-poignets:3`);
 const PUSH_C = workout("push-c", "Push C", "Cuisses, pectoraux, épaules, triceps, mollets", `
   squat:3 machine-pectoraux:3 elevations-laterales:3 ecarte-machine:3 extension-triceps-poulie:3 mollets-debout:3`);
-const PULL_C = workout("pull-c", "Pull C", "Fessiers, dos, arrière des cuisses, arrière des épaules, biceps", `
-  hip-thrust:3 tirage-vertical:3 rowing-assis-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3`);
+const PULL_C = workout("pull-c", "Pull C", "Fessiers, dos, arrière des cuisses, arrière des épaules, biceps, avant-bras", `
+  hip-thrust:3 tirage-vertical:3 rowing-assis-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3 curl-inverse:3`);
 
 export const PROGRAMS = {
   3: {
@@ -100,8 +105,8 @@ export const PROGRAMS = {
     workouts: [
       workout("corps-a", "Corps entier A", "Cuisses, pectoraux, dos, épaules, biceps, abdos", `
         squat:3 dc-halteres:3 tirage-vertical:3 elevations-laterales:3 curl-halteres:3 crunch-poulie:3`),
-      workout("corps-b", "Corps entier B", "Arrière des cuisses, épaules, dos, triceps, mollets", `
-        sdt-roumain-halteres:3 machine-epaules:3 rowing-assis-poulie:3 leg-extension:3 extension-triceps-tete:3 mollets-debout:3`),
+      workout("corps-b", "Corps entier B", "Arrière des cuisses, épaules, dos, triceps, mollets, avant-bras", `
+        sdt-roumain-halteres:3 machine-epaules:3 rowing-assis-poulie:3 leg-extension:3 extension-triceps-tete:3 mollets-debout:3 curl-inverse:3`),
       workout("corps-c", "Corps entier C", "Cuisses, haut des pectoraux, dos, épaules, bras", `
         presse-cuisses:3 dev-incline-halteres:3 rowing-poitrine-appuyee:3 leg-curl:3 elevations-laterales:3 curl-marteau:3`),
     ],
@@ -112,14 +117,14 @@ export const PROGRAMS = {
     workouts: [
       workout("push-a", "Push A", "Pectoraux, épaules, triceps", `
         dc-halteres:4 dev-epaules-halteres:3 ecarte-machine:3 elevations-laterales:3 extension-triceps-poulie:3`),
-      workout("pull-a", "Pull A", "Dos, arrière des épaules, biceps, abdos", `
-        tirage-vertical:4 rowing-assis-poulie:4 tirage-visage:3 curl-halteres:3 crunch-poulie:3`),
+      workout("pull-a", "Pull A", "Dos, arrière des épaules, biceps, abdos, avant-bras", `
+        tirage-vertical:4 rowing-assis-poulie:4 tirage-visage:3 curl-halteres:3 crunch-poulie:3 curl-poignets:3`),
       workout("legs", "Legs", "Cuisses, fessiers, mollets", `
         squat:4 presse-cuisses:3 leg-curl:4 hip-thrust:3 leg-extension:3 mollets-debout:4`),
       workout("push-b", "Push B", "Haut des pectoraux, épaules, triceps, mollets", `
         dev-incline-halteres:4 machine-pectoraux:3 elevations-laterales:3 extension-triceps-tete:3 mollets-assis:3`),
-      workout("pull-b", "Pull B", "Dos, arrière des cuisses, biceps, abdos", `
-        rowing-poitrine-appuyee:4 sdt-roumain-halteres:3 tirage-prise-neutre:3 curl-marteau:3 releve-genoux:3`),
+      workout("pull-b", "Pull B", "Dos, arrière des cuisses, biceps, abdos, avant-bras", `
+        rowing-poitrine-appuyee:4 sdt-roumain-halteres:3 tirage-prise-neutre:3 curl-marteau:3 releve-genoux:3 extension-poignets:3`),
     ],
   },
   6: { name: "Push / Pull × 3, jambes comprises", workouts: [PUSH_A, PULL_A, PUSH_B, PULL_B, PUSH_C, PULL_C] },
@@ -138,6 +143,7 @@ export const FOCUS = {
   pectoraux: { name: "Pectoraux", ids: ["dc-halteres", "dev-incline-halteres", "machine-pectoraux"] },
   dos: { name: "Dos", ids: ["tirage-vertical", "rowing-poitrine-appuyee", "tirage-prise-neutre"] },
   bras: { name: "Bras", ids: ["curl-halteres", "curl-marteau", "extension-triceps-poulie", "extension-triceps-tete"] },
+  "avant-bras": { name: "Avant-bras", ids: ["curl-poignets", "extension-poignets", "curl-inverse"] },
   jambes: { name: "Jambes", ids: ["squat", "presse-cuisses", "leg-curl", "hip-thrust"] },
   aucune: { name: "Aucune, tout pareil", ids: [] },
 };
