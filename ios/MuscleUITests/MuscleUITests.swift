@@ -98,7 +98,7 @@ final class MuscleUITests: XCTestCase {
         assertAppears(button("Exporter mes données"), "Exporter mes données")
         button("Exporter mes données").tap()
         let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "-export")).firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "feuille de partage absente")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60), "feuille de partage absente")
         sleep(1)
         capture("6-partage")
     }

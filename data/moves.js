@@ -208,6 +208,27 @@ export const MOVES = {
     },
     gear: (j, t) => [...tower({ x: -0.85, z: 0.08, height: 1.9, pulley: [-0.72, 0.18, 0.12], lift: t }), cable([-0.7, 0.18, 0.14], j.arms[0].hand), rod(add(j.arms[0].hand, Z, -0.065), add(j.arms[0].hand, Z, 0.065), 0.016, "weight")],
   },
+  "pull-over-poulie": {
+    main: ["dos"], also: ["triceps", "epaules"], yaw: 68, look: { at: [0, 1.08, 0.42], radius: 1.28 },
+    // Buste penché, bras presque tendus : seules les épaules tournent, jusqu'aux cuisses.
+    pose: (t) => ({
+      hip: [0.87, mix(-0.17, -0.12, t)], lean: mix(42, 34, t), head: mix(-22, -10, t), leg: flat(0.13, 0),
+      arm: { u: swing(mix(120, -20, t), mix(-0.12, 0.1, t)), f: swing(mix(138, 4, t), mix(-0.28, -0.02, t)) },
+    }),
+    gear: (j, t) => {
+      const hands = middle(j);
+      const knot = add(hands, unit(add([0, 2.02, 1.02], hands, -1)), mix(0.31, 0.24, t));
+      return [...tower({ z: 1.34, height: 2.2, pulley: [0, 2.04, 1.04], lift: t }), cable([0, 2.02, 1.02], knot), ...j.arms.map((arm) => rod(knot, add(arm.hand, unit(add(knot, arm.hand, -1)), -0.05), 0.014, "weight"))];
+    },
+  },
+  "pull-over-haltere": {
+    main: ["dos"], also: ["pecs", "triceps"], yaw: 72, lower: true,
+    pose: (t) => {
+      const a = (mix(-4, 82, t) * Math.PI) / 180;
+      return { hip: [0.58, 0.02], lean: -90, head: 4, leg: { to: [0.24, BODY.sole, 0.46], pole: [0.3, 1, 0.8], yaw: 14 }, arm: { rel: [-0.13, 0.585 * Math.cos(a), -0.585 * Math.sin(a)], pole: [1, 0.5 * Math.sin(a), 0.5 * Math.cos(a)] } };
+    },
+    gear: (j) => { const axis = unit(add(j.arms[0].fore, j.arms[1].fore)); return [...bench([0, 0.42, -0.24], 1.16), ...dumbbell(add(middle(j), axis, 0.05), axis, 1.15)]; },
+  },
   "tirage-visage": {
     main: ["epaules", "trapezes"], also: ["biceps"], yaw: 122,
     pose: (t) => standing({ lean: mix(-1, -5, t), arm: { rel: mix([-0.13, 0.06, 0.6], [0.17, 0.27, 0.06], t), pole: mix([1, -0.4, 0], [1, -0.1, -0.35], t) } }),

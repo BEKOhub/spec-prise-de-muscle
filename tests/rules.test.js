@@ -236,6 +236,12 @@ describe("Programme", () => {
     assert.equal(find([])[0].id, "squat");
   });
 
+  test("6 jours : un pull-over à la poulie par semaine, et un tirage vertical dans les deux autres pulls", () => {
+    const found = (id) => programFor(DEFAULT_TRAINING, DEFAULT_START).filter((w) => w.exercises.some((e) => e.id === id)).map((w) => w.id);
+    assert.deepEqual(found("pull-over-poulie"), ["pull-c"]);
+    assert.deepEqual([...found("tirage-vertical"), ...found("tirage-prise-neutre")], ["pull-a", "pull-b"]);
+  });
+
   test("un remplacement n'est jamais déjà prévu dans la même séance", () => {
     for (const { workouts } of Object.values(PROGRAMS)) {
       for (const { name, exercises } of workouts) {
@@ -841,6 +847,19 @@ describe("Mouvements 3D", () => {
         assert.ok(high[i].hand[1] - arm.hand[1] > 0.09, id);
       });
     }
+  });
+
+  test("pull-over : les coudes restent presque tendus, les mains vont de la poulie aux cuisses", () => {
+    const angle = ({ shoulder, elbow, hand }) => {
+      const [a, b] = [shoulder, hand].map((p) => p.map((v, i) => v - elbow[i]));
+      return (Math.acos(a.reduce((sum, v, i) => sum + v * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b))) * 180) / Math.PI;
+    };
+    for (const id of ["pull-over-poulie", "pull-over-haltere"]) {
+      for (const t of steps) for (const arm of solve(MOVES[id].pose(t)).arms) assert.ok(angle(arm) > 130, `${id}, t = ${t} : ${angle(arm)}`);
+    }
+    const [start, end] = [0, 1].map((t) => solve(MOVES["pull-over-poulie"].pose(t)));
+    assert.ok(start.arms[0].hand[1] > start.skull.p[1]);
+    assert.ok(end.arms[0].hand[1] < end.pelvis.p[1]);
   });
 
   test("rythme : part de 0, atteint 1, revient à 0", () => {

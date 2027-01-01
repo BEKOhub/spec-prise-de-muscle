@@ -39,6 +39,8 @@ const EXERCISES = {
   "rowing-assis-poulie": ["Rowing assis à la poulie", "machine", "rowing-haltere", 8, 12, 120],
   "rowing-haltere": ["Rowing haltère", "haltere", "rowing-assis-poulie"],
   "rowing-poitrine-appuyee": ["Rowing poitrine appuyée", "libre", "rowing-assis-poulie", 8, 12, 120],
+  "pull-over-poulie": ["Pull-over à la poulie", "machine", "pull-over-haltere", 10, 15, 90],
+  "pull-over-haltere": ["Pull-over haltère", "haltere", "pull-over-poulie"],
   "tirage-visage": ["Tirage visage à la poulie", "machine", "oiseau-halteres", 12, 20, 75],
   "oiseau-halteres": ["Oiseau haltères", "haltere", "tirage-visage", 12, 20, 75],
   "curl-halteres": ["Curl haltères", "haltere", "curl-poulie", 10, 15, 75],
@@ -97,7 +99,7 @@ const PULL_B = workout("pull-b", "Pull B", "Dos, arrière des cuisses, fessiers,
 const PUSH_C = workout("push-c", "Push C", "Cuisses, pectoraux, épaules, triceps, mollets", `
   squat:3 machine-pectoraux:3 elevations-laterales:3 ecarte-machine:3 extension-triceps-poulie:3 mollets-debout:3`);
 const PULL_C = workout("pull-c", "Pull C", "Fessiers, dos, arrière des cuisses, arrière des épaules, biceps, avant-bras", `
-  hip-thrust:3 tirage-vertical:3 rowing-assis-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3 curl-inverse:3`);
+  hip-thrust:3 rowing-assis-poulie:3 pull-over-poulie:3 leg-curl:3 tirage-visage:3 curl-halteres:3 curl-inverse:3`);
 
 export const PROGRAMS = {
   3: {
@@ -141,7 +143,7 @@ export const workoutNamed = (id) => Object.values(PROGRAMS).flatMap((program) =>
 export const FOCUS = {
   epaules: { name: "Épaules", ids: ["elevations-laterales", "machine-epaules"] },
   pectoraux: { name: "Pectoraux", ids: ["dc-halteres", "dev-incline-halteres", "machine-pectoraux"] },
-  dos: { name: "Dos", ids: ["tirage-vertical", "rowing-poitrine-appuyee", "tirage-prise-neutre"] },
+  dos: { name: "Dos", ids: ["tirage-vertical", "rowing-poitrine-appuyee", "tirage-prise-neutre", "pull-over-poulie"] },
   bras: { name: "Bras", ids: ["curl-halteres", "curl-marteau", "extension-triceps-poulie", "extension-triceps-tete"] },
   "avant-bras": { name: "Avant-bras", ids: ["curl-poignets", "extension-poignets", "curl-inverse"] },
   jambes: { name: "Jambes", ids: ["squat", "presse-cuisses", "leg-curl", "hip-thrust"] },

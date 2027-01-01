@@ -59,7 +59,7 @@ Ouvrir `index.html` directement ne marche pas : il faut passer par un serveur.
 
 Chaque exercice et chaque remplacement a son animation : en séance (toucher l'image pour l'agrandir) et dans la liste des séances (**Voir**). Les muscles principaux sont en bleu foncé, ceux qui aident en bleu clair.
 
-- Les 46 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
+- Les 48 mouvements sont dans `data/moves.js`, le squelette dans `js/pose.js`, le mannequin et la vue dans `js/figure.js`.
 - Le moteur 3D est [three.js](https://threejs.org) 0.180.0 (licence MIT), copié tel quel dans `vendor/` : rien n'est chargé depuis un autre site, et tout marche hors ligne.
 - Sans 3D sur l'appareil, l'appli marche normalement et les boutons « Voir » disparaissent.
 
@@ -128,6 +128,7 @@ Les jours d'entraînement choisis dans **Réglages → Mon entraînement** donne
 
 - À 6 jours : 6 exercices en push, 7 en pull, 1 h à 1 h 15 par séance. L'avant des cuisses et les mollets sont en push, l'arrière des cuisses, les fessiers et les avant-bras en pull. Chaque muscle travaille 2 à 3 fois par semaine, les épaules à chaque séance.
 - Les semaines partent du jour de début : avec un départ le dimanche, le bilan tombe le samedi. Les semaines 1 à 5 évoluent comme dans la section 2.6 de la spec.
+- Dos : un tirage vertical en Pull A et B, un pull-over à la poulie en Pull C, et un rowing à chaque pull.
 - Avant-bras : un exercice à chaque pull, toujours en dernier, pour garder une bonne prise pendant les tirages.
 - **Muscle prioritaire** (épaules au départ) : 1 série de plus sur les exercices de ce muscle. **Rythme léger** : 1 série de moins partout, jamais sous 2.
 - Remplacer un exercice pour de bon : **Séances → Voir → Voir le remplacement → Toujours faire**.
