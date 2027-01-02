@@ -1,4 +1,4 @@
-// Lecture, écriture, export et import. Tout reste sur l'appareil.
+// Lecture, écriture, export et import sur l'appareil. Entre appareils : js/sync.js.
 
 import { DEFAULT_START, DEFAULT_TRAINING, FOCUS, FORMER_START, RHYTHMS, TRAINING_DAYS, knownExerciseIds, workoutNamed } from "../data/program.js";
 import { FOODS, KCAL_LIMITS, KCAL_STEP, MEAL_IDS, SUPPLEMENT_IDS } from "../data/nutrition.js";
@@ -54,7 +54,7 @@ const within = (value, [min, max]) => typeof value === "number" && value >= min 
 const pick = (value, limits, fallback) => (within(value, limits) ? value : fallback);
 const isId = (value) => typeof value === "string" && /^[a-z0-9-]{1,60}$/.test(value);
 
-const TICKS = ["creatine", "morningPills", "noonPills", "water", "sleepOk"];
+export const TICKS = ["creatine", "morningPills", "noonPills", "water", "sleepOk"];
 
 function cleanSet(set) {
   return isObject(set) && within(set.kg, LIMITS.kg) && within(set.reps, LIMITS.reps)

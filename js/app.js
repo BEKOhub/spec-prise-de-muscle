@@ -14,7 +14,9 @@ import {
 } from "./rules.js";
 import {
   LIMITS, MEASURES, clearState, defaultState, emptyDay, exportText, importText, isBlank, isNew, loadState, mergeStates, newActive, saveState, settleStart,
+  STORAGE_KEY,
 } from "./store.js";
+import { cloudText, loadRecord, readCloud, receive, saveRecord, stampChanges, unlink } from "./sync.js";
 import { fr, longDate, shortDate, svg, weekLabel, weightChart } from "./chart.js";
 
 const $ = (id) => document.getElementById(id);
@@ -64,6 +66,7 @@ const durationText = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.flo
 function save() {
   settleStart(state, todayKey());
   if (!saveState(state)) problem = "stockage";
+  shareChanges();
 }
 
 function update(change, options) {
@@ -115,6 +118,100 @@ function ask({ title, text, ok, danger = false }) {
     title, body: text && h("p", {}, text), layout: "duo",
     buttons: [{ label: "Annuler", value: false, kind: "secondaire" }, { label: ok, value: true, kind: danger ? "danger" : "" }],
   });
+}
+
+/* ---------- iCloud (appli iOS) : le même suivi sur tous les appareils, voir js/sync.js ---------- */
+
+const cloud = native?.cloud ?? null;
+const cloudOn = () => Boolean(cloud && record.on);
+let record = cloud && loadRecord(native, state, problem === null && native.getItem(STORAGE_KEY) !== null);
+let cloudProblem = null;
+let waiting = null; // reçu au mauvais moment : appliqué juste après
+let sendTimer = 0;
+
+const CLOUD_PROBLEMS = {
+  version: "Ton autre appareil a une version plus récente de HMuscle. Mets celui-ci à jour dans TestFlight pour reprendre la synchronisation.",
+  compte: "iCloud contient un autre suivi que le tien : le compte Apple a sans doute changé. La synchronisation s'est arrêtée, rien n'a été mélangé. Coche la case seulement si tu veux réunir les deux.",
+  place: "iCloud refuse d'enregistrer ton suivi, par manque de place. Il reste complet sur cet appareil.",
+};
+
+function shareChanges() {
+  if (!cloud) return;
+  const next = stampChanges(record, state, Date.now());
+  if (next === record) return;
+  record = next;
+  saveRecord(record, native);
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(sendToCloud, 2000);
+}
+
+function sendToCloud() {
+  clearTimeout(sendTimer);
+  sendTimer = 0;
+  if (cloudOn() && cloudProblem !== "version") cloud.write(cloudText(record));
+}
+
+// Ne change rien sous les doigts : ni pendant une saisie ou un appui, ni derrière une question.
+const isBusy = () => document.activeElement?.type === "text" || document.querySelector("dialog") !== null || Date.now() - lastTouch < 1000;
+
+// Renvoie true si le suivi affiché a changé.
+function takeFromCloud(text) {
+  if (!cloudOn()) return false;
+  const remote = readCloud(text);
+  cloudProblem = remote?.newer ? "version" : null;
+  if (remote?.newer) return false;
+  // D'abord noter ce qui a changé ici, même si l'appli a été fermée entre les deux enregistrements.
+  const result = receive(stampChanges(record, state, Date.now()), state, remote, Date.now());
+  if (result.stranger) {
+    pauseCloud();
+    return false;
+  }
+  record = result.record;
+  if (result.state) {
+    state = result.state;
+    if (problem === "illisible") problem = null;
+    if (!saveState(state)) problem = "stockage";
+  }
+  saveRecord(record, native);
+  if (result.send) sendToCloud();
+  return result.state !== null;
+}
+
+function pauseCloud() {
+  cloudProblem = "compte";
+  record = unlink(record);
+  saveRecord(record, native);
+}
+
+function cloudChanged({ detail }) {
+  cloud.text = detail.texte;
+  if (detail.raison === "compte" && record.on) pauseCloud();
+  waiting = isBusy() ? detail : null;
+  if (waiting) return;
+  const changed = !detail.raison && takeFromCloud(detail.texte);
+  if (detail.raison === "place") cloudProblem = "place";
+  if (changed || ui.settings) render();
+  if (changed) toast("Suivi mis à jour par iCloud.");
+}
+
+function cloudSwitch() {
+  const seen = record.seen && new Date(record.seen);
+  return [
+    h("div", { class: "liste" }, checkRow({
+      id: "icloud", checked: record.on, title: "Synchroniser avec iCloud", detail: "Le même suivi sur ton iPhone et ton iPad, avec le même compte Apple.",
+      onchange: (event) => {
+        record.on = event.target.checked;
+        cloudProblem = null;
+        saveRecord(record, native);
+        takeFromCloud(cloud.text);
+        render();
+      },
+    })),
+    cloudProblem ? h("p", { class: "note orange" }, mark("orange"), h("span", {}, CLOUD_PROBLEMS[cloudProblem]))
+      : record.on && h("p", { class: "discret" }, seen
+        ? `Dernier changement reçu de ton autre appareil : ${longDate(toKey(seen))} à ${seen.getHours()} h ${String(seen.getMinutes()).padStart(2, "0")}.`
+        : "Rien reçu d'un autre appareil pour l'instant."),
+  ];
 }
 
 /* ---------- Programme et repas de la personne ---------- */
@@ -259,6 +356,7 @@ function numberField({ id, label, value, limits, unit, optional = false, whole =
     id, type: "text", inputmode: "decimal", autocomplete: "off", placeholder,
     value: value === null ? "" : fr(value, 2), "aria-describedby": `${id}-erreur`, "aria-label": bare ? label : null,
     onfocus: () => input.select(),
+    onkeydown: (event) => { if (event.key === "Enter") input.blur(); },
     oninput: () => {
       const number = parseNumber(input.value);
       const empty = input.value.trim() === "";
@@ -584,6 +682,7 @@ function welcomeCard() {
   return h("section", { class: "carte" },
     h("h2", {}, "Vérifie ton profil"),
     h("p", { class: "discret" }, "Le programme et les repas s'adaptent à toi. Tu peux tout changer plus tard dans Réglages."),
+    cloudOn() && h("p", { class: "note" }, "Déjà un suivi sur ton autre appareil ? Attends un peu, avec du réseau : il arrive ici tout seul par iCloud."),
     profileFields("accueil"),
     trainingFields("accueil"),
     healthChoice("accueil"),
@@ -660,7 +759,7 @@ function todayWeight(today, position) {
 function exportReminder() {
   return h("section", { class: "carte" },
     h("h2", {}, "Fin de semaine"),
-    h("p", {}, `Après ta séance, regarde ton bilan, puis exporte tes données : si ${native ? "l'appli est supprimée" : "le navigateur est effacé"}, ton suivi l'est aussi.`),
+    h("p", {}, `Après ta séance, regarde ton bilan, puis exporte tes données : ${cloudOn() ? "ça te fait une sauvegarde en cas d'erreur" : `si ${native ? "l'appli est supprimée" : "le navigateur est effacé"}, ton suivi l'est aussi`}.`),
     h("div", { class: "duo" },
       h("button", { class: "bouton", id: "voir-bilan", onclick: () => go("progres") }, "Voir le bilan"),
       h("button", { class: "bouton secondaire", id: "rappel-export", onclick: exportData }, "Exporter")));
@@ -1383,9 +1482,13 @@ function measurementsCard(today) {
   const { startDate } = state.profile;
   const { phase, week } = programPosition(startDate, today);
   const editable = phase !== "avant" && MEASURE_WEEKS.includes(week) ? week : null;
-  const entryOf = (w) => state.measurements.find((m) => m.date >= startDate && programPosition(startDate, m.date).week === w);
+  // Deux appareils ont pu mesurer la même semaine à deux dates : la ligne qui a la valeur d'abord.
+  const entryOf = (w, key) => {
+    const entries = state.measurements.filter((m) => m.date >= startDate && programPosition(startDate, m.date).week === w);
+    return entries.find((m) => m[key] !== null) ?? entries[0];
+  };
   const write = (key) => (value) => {
-    let entry = entryOf(editable);
+    let entry = entryOf(editable, key);
     if (!entry) {
       entry = { date: today, ...Object.fromEntries(MEASURES.map((k) => [k, null])) };
       state.measurements.push(entry);
@@ -1403,7 +1506,7 @@ function measurementsCard(today) {
       h("tbody", {}, MEASURES.map((key) => h("tr", {},
         h("th", { scope: "row" }, MEASURE_NAMES[key]),
         MEASURE_WEEKS.map((w) => {
-          const value = entryOf(w)?.[key] ?? null;
+          const value = entryOf(w, key)?.[key] ?? null;
           return h("td", {}, w === editable
             ? numberField({ id: `mesure-${key}`, label: `${MEASURE_NAMES[key]} en cm, semaine ${w}`, bare: true, value, limits: LIMITS.measureCm, optional: true, onsave: write(key) })
             : value === null ? "–" : fr(value));
@@ -1473,7 +1576,7 @@ async function importData(event) {
     body: [
       h("p", {}, content),
       h("p", {}, h("strong", {}, "Fusionner"), " garde ce qui est noté sur tes deux appareils."),
-      h("p", {}, h("strong", {}, "Tout remplacer"), " efface ce qui est sur cet appareil, puis met le fichier à la place."),
+      h("p", {}, h("strong", {}, "Tout remplacer"), ` efface ce qui est sur ${cloudOn() ? "tes appareils" : "cet appareil"}, puis met le fichier à la place.`),
     ],
     buttons: [
       { label: "Fusionner", value: "fusion", id: "fusionner" },
@@ -1558,9 +1661,11 @@ function askConflicts(conflicts) {
 }
 
 async function eraseAll() {
-  if (!await ask({ title: "Tout effacer ?", text: "Poids, repas, séances et mesures seront perdus. Exporte d'abord si tu veux les garder.", ok: "Tout effacer", danger: true })) return;
+  if (!await ask({ title: "Tout effacer ?", text: `Poids, repas, séances et mesures seront perdus${cloudOn() ? ", sur tous tes appareils reliés à iCloud" : ""}. Exporte d'abord si tu veux les garder.`, ok: "Tout effacer", danger: true })) return;
   clearState();
   state = defaultState();
+  shareChanges();
+  sendToCloud();
   go("aujourdhui");
   toast("Tout est effacé.");
 }
@@ -1607,11 +1712,19 @@ function viewSettings() {
           startField("debut")),
         h("section", { class: "carte" },
           h("h2", {}, "Données"),
-          h("p", { class: "discret" }, "Tout reste sur cet appareil. Exporte chaque semaine pour ne rien perdre."),
+          cloud && cloudSwitch(),
+          h("p", { class: "discret" }, cloudOn() ? "Une erreur se synchronise aussi : un export de temps en temps reste ta meilleure sauvegarde."
+            : "Tout reste sur cet appareil. Exporte chaque semaine pour ne rien perdre."),
           h("button", { class: "bouton", id: "exporter", onclick: exportData }, "Exporter mes données"),
           h("label", { class: "bouton secondaire fichier" }, "Importer un fichier",
             h("input", { type: "file", id: "importer", accept: ".json,application/json", onchange: importData })),
-          fold("deux-appareils", "Utiliser deux appareils", h("ol", { class: "texte" },
+          cloudOn() ? fold("deux-appareils", "Utiliser deux appareils", h("ol", { class: "texte" },
+            h("li", {}, "Installe HMuscle sur l'autre appareil avec TestFlight, avec le même compte Apple."),
+            h("li", {}, "Ouvre l'appli avec du réseau : ton suivi arrive tout seul. Ça peut prendre un petit moment."),
+            h("li", {}, "Ensuite, chaque changement passe d'un appareil à l'autre. Sans réseau, il part dès que la connexion revient."),
+            h("li", {}, "Si rien n'arrive, vérifie dans les réglages de l'appareil qu'iCloud est activé pour HMuscle."),
+            h("li", {}, "Le site web garde son propre suivi : pour lui, utilise l'export et l'import.")))
+            : fold("deux-appareils", "Utiliser deux appareils", h("ol", { class: "texte" },
             h("li", {}, "Sur le premier appareil, touche Exporter mes données et envoie le fichier à l'autre (AirDrop, par exemple)."),
             h("li", {}, "Sur le deuxième, touche Importer un fichier, puis Fusionner."),
             h("li", {}, "Fais pareil dans l'autre sens : les deux ont alors les mêmes données."),
@@ -1764,11 +1877,13 @@ function render({ top = false } = {}) {
 setInterval(() => {
   renderTimer();
   syncAwake();
+  if (waiting && !isBusy()) cloudChanged({ detail: waiting });
   if (document.visibilityState === "visible" && todayKey() !== shownDay) render();
 }, 250);
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") lastTouch = Date.now();
+  else if (sendTimer) sendToCloud();
   syncAwake();
   if (document.visibilityState === "visible" && todayKey() !== shownDay) render({ top: true });
 });
@@ -1787,6 +1902,11 @@ window.addEventListener("muscle-stockage", () => {
   problem = "stockage";
   render();
 });
+
+if (cloud) {
+  window.addEventListener("muscle-nuage", cloudChanged);
+  if (takeFromCloud(cloud.text)) toast("Suivi mis à jour par iCloud.");
+}
 
 // Appli ouverte aussi dans un autre onglet : on reprend ses données.
 window.addEventListener("storage", (event) => {

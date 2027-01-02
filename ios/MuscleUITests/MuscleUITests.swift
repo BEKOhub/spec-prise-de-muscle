@@ -10,8 +10,10 @@ final class MuscleUITests: XCTestCase {
 
     /// Ouvre l'appli au premier jour du programme, sans rien de noté (`fresh`), ou telle qu'elle a été laissée.
     /// `text` : taille de texte choisie dans iOS.
-    private func open(fresh: Bool, text: UIContentSizeCategory = .large) {
+    /// `cloud` : suivi d'un autre appareil, reçu d'iCloud 8 s après l'ouverture.
+    private func open(fresh: Bool, text: UIContentSizeCategory = .large, cloud: String? = nil) {
         app.launchEnvironment = [:]
+        app.launchEnvironment["MUSCLE_NUAGE"] = cloud
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", text.rawValue]
         if fresh {
             let day = DateFormatter()
@@ -51,6 +53,31 @@ final class MuscleUITests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Le simulateur n'a pas de compte iCloud : l'arrivée est simulée, la suite est celle de l'appli.
+    func testSuiviRecuParICloud() {
+        let time = Int(Date().timeIntervalSince1970 * 1000) + 60_000
+        open(fresh: true, cloud: """
+        {"format":1,"device":"autre","known":["autre"],"items":{"p/confirmed":[1,true],"d/2027-01-01/weightKg":[\(time),73.4],\
+        "s/2027-01-01/push-a/0":[\(time),true],"s/2027-01-01/push-a/0/finie":[\(time),true],\
+        "s/2027-01-01/push-a/0/dc-halteres":[\(time),{"sets":[[22.5,8]]}]}}
+        """)
+        assertAppears(text("mis à jour par iCloud"), "Suivi mis à jour par iCloud")
+        button("Progrès").tap()
+        assertAppears(button("Réglages"), "Réglages")
+        button("Réglages").tap()
+        let choice = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Synchroniser avec iCloud'")).firstMatch
+        assertAppears(choice, "Synchroniser avec iCloud")
+        assertAppears(text("Dernier changement reçu"), "Dernier changement reçu")
+        capture("8-icloud")
+
+        // Fermée puis rouverte : le suivi reçu est enregistré sur l'appareil.
+        app.terminate()
+        open(fresh: false)
+        assertAppears(button("Progrès"), "Progrès")
+        button("Progrès").tap()
+        assertAppears(text("22,5"), "22,5 kg au développé couché")
     }
 
     func testSeanceGardeeEtAlerteDeRepos() {

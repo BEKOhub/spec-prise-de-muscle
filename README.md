@@ -22,13 +22,14 @@ Le dossier `ios/` contient une vraie appli pour iPhone et iPad (iOS 17 ou plus).
 - l'alerte de fin de repos, même quand l'iPhone est verrouillé ;
 - l'écran qui reste allumé pendant une séance (10 min au plus sans y toucher) ;
 - le suivi dans un fichier de l'appli (`Application Support/Suivi`), compris dans la sauvegarde de l'iPhone, au lieu du `localStorage` ;
-- l'export par la feuille de partage d'iOS.
+- l'export par la feuille de partage d'iOS ;
+- le même suivi sur tous les appareils du même compte Apple, par iCloud (voir plus bas).
 
 Le suivi ne passe pas tout seul du site à l'appli : l'exporter depuis le site, puis l'importer dans l'appli.
 
 **Avec TestFlight, sans Mac.** GitHub construit l'appli et l'envoie à Apple. À préparer une fois :
 
-1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers → + → App IDs → App** : Bundle ID explicite `io.github.bekohub.muscle`. Aucune option à cocher.
+1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers → + → App IDs → App** : Bundle ID explicite `io.github.bekohub.muscle`, case **iCloud** cochée. Aucun conteneur à créer : l'appli n'utilise que le petit stockage clé-valeur. Si l'App ID existe déjà, l'ouvrir, cocher **iCloud**, puis **Save** et **Confirm**.
 2. [App Store Connect](https://appstoreconnect.apple.com/apps) → **Apps → + → New App** : iOS, langue française, ce Bundle ID, un nom encore libre, et un SKU au choix.
 3. App Store Connect → **Users and Access → Integrations → App Store Connect API → Team Keys** : créer une clé avec le rôle **Admin** (nécessaire pour la signature) et télécharger le fichier `.p8`, proposé une seule fois.
 4. Sur GitHub, **Settings → Secrets and variables → Actions → New repository secret**, quatre fois :
@@ -42,7 +43,7 @@ Le suivi ne passe pas tout seul du site à l'appli : l'exporter depuis le site, 
 
 Ne jamais mettre le fichier `.p8` dans le dépôt : il est public.
 
-Pour chaque envoi : **Actions → Appli iOS → Run workflow**. Quelques minutes plus tard, l'appli apparaît dans App Store Connect → **TestFlight**. La première fois, y créer un groupe de test interne et s'y ajouter, puis installer l'appli TestFlight sur l'iPhone. Une version TestFlight marche 90 jours.
+Pour chaque envoi : **Actions → Appli iOS → Run workflow**. Quelques minutes plus tard, l'appli apparaît dans App Store Connect → **TestFlight**. La première fois, y créer un groupe de test interne et s'y ajouter, puis installer l'appli TestFlight sur l'iPhone. Une version TestFlight marche 90 jours. Si iCloud n'est pas coché dans l'App ID, l'envoi s'arrête avec un message, avant d'arriver chez Apple.
 
 **Avec un Mac.** Ouvrir `ios/Muscle.xcodeproj` dans Xcode, choisir son équipe dans **Signing & Capabilities**, brancher l'iPhone, puis Run.
 
@@ -84,7 +85,15 @@ Tant que rien n'est noté et que le profil n'est pas confirmé, l'écran « Bien
 
 ## Utiliser deux appareils
 
-Chaque appareil a ses propres données. Pour les réunir : **Progrès → Réglages → Exporter** sur le premier, envoyer le fichier au second, puis **Importer → Fusionner**. Refaire dans l'autre sens pour que les deux soient identiques.
+**Avec l'appli iOS**, sur les deux et avec le même compte Apple : le suivi est le même partout, par iCloud, sans rien faire. Ça se coupe dans **Progrès → Réglages → Synchroniser avec iCloud**.
+
+- Le suivi est découpé en petits éléments (un poids, un repas, un exercice d'une séance). Pour chacun, le changement le plus récent gagne : deux appareils modifiés en même temps, même sans réseau, ne s'écrasent pas.
+- À la première rencontre de deux appareils, rien de noté ne se perd ; le profil et la date de début viennent de celui qui a le plus de choses notées.
+- La séance en cours se voit sur les deux, mais le chrono, l'alerte de repos et l'exercice affiché restent sur l'appareil qui fait la séance.
+- Une erreur se synchronise aussi, et **Tout effacer** vaut pour tous les appareils reliés : un export de temps en temps reste utile.
+- Si le compte iCloud change, la synchronisation s'arrête au lieu de mélanger deux suivis.
+
+**Avec le site web**, chaque appareil a ses propres données. Pour les réunir : **Progrès → Réglages → Exporter** sur le premier, envoyer le fichier au second, puis **Importer → Fusionner**. Refaire dans l'autre sens pour que les deux soient identiques.
 
 - Séances, repas, cases, pesées, mensurations et ajustements de calories des deux côtés sont gardés.
 - La même séance notée des deux côtés : l'appli garde celle qui a le plus de séries.
@@ -96,7 +105,11 @@ Chaque appareil a ses propres données. Pour les réunir : **Progrès → Régla
 
 ## Vie privée
 
-Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer les données du navigateur efface le suivi : exporter chaque semaine (Progrès → Réglages). Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.
+Site web : poids, mesures et séances restent dans le navigateur (`localStorage`). Effacer ses données efface le suivi : exporter chaque semaine (Progrès → Réglages).
+
+Appli iOS : le suivi est sur l'appareil et, sauf si c'est coupé dans Réglages, dans l'espace iCloud de la personne. Il ne passe par aucun autre serveur, et jamais par ce dépôt.
+
+Ne jamais mettre un export dans ce dépôt ; `*-export.json` est dans le `.gitignore`.
 
 ## Où sont les choses
 
@@ -108,6 +121,7 @@ Poids, mesures et séances restent dans le téléphone (`localStorage`). Effacer
 | `docs/AUDIT-UX-UI.md` | Audit UX / UI : points forts, problèmes, plan |
 | `js/rules.js` | Règles de conseil, fonctions pures |
 | `js/store.js` | Enregistrement, export, import |
+| `js/sync.js` | Synchronisation iCloud : découpage du suivi et réunion des changements, fonctions pures |
 | `js/chart.js` | Courbe du poids en SVG |
 | `js/app.js` | Navigation et écrans |
 | `data/moves.js` | Mouvements 3D des exercices |

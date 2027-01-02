@@ -1,9 +1,13 @@
 import UIKit
 import WebKit
 
-/// Un seul écran : l'appli web, avec quatre services natifs (enregistrer, partager, alerte de repos, écran allumé).
+/// Un seul écran : l'appli web, avec cinq services natifs (enregistrer, partager, alerte de repos, écran allumé, iCloud).
 final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
     private let storage = Storage()
+    private let cloud = Cloud()
+    private var given: String? // suivi d'iCloud donné à la page à son ouverture
+    private var isListening = false
+    private var missed: String? // problème d'iCloud survenu avant que la page écoute
     private var webView: WKWebView!
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -40,6 +44,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptM
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        cloud.changed = { [weak self] in self?.pass($0, problem: $1) }
         load()
     }
 
@@ -50,10 +55,27 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptM
         guard let bridge = Bundle.main.url(forResource: "pont", withExtension: "js"),
               let script = try? String(contentsOf: bridge, encoding: .utf8),
               let saved = try? JSONEncoder().encode(storage.readAll()) else { return }
+        given = cloud.text
+        isListening = false
+        let received = (try? JSONEncoder().encode(given)) ?? Data("null".utf8)
         controller.addUserScript(WKUserScript(
-            source: "\(script)(\(String(decoding: saved, as: UTF8.self)));",
+            source: "\(script)(\(String(decoding: saved, as: UTF8.self)), \(String(decoding: received, as: UTF8.self)));",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.load(URLRequest(url: BundleFiles.home))
+    }
+
+    private func pass(_ text: String?, problem: String?) {
+        guard isListening else { return missed = problem ?? missed }
+        webView.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('muscle-nuage', { detail: { texte, raison } }))",
+            arguments: ["texte": text as Any? ?? NSNull(), "raison": problem as Any? ?? NSNull()], in: nil, in: .page)
+    }
+
+    // Arrivé d'iCloud pendant l'ouverture de la page, avant qu'elle écoute.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isListening = true
+        if missed != nil || cloud.text != given { pass(cloud.text, problem: missed) }
+        missed = nil
     }
 
     // iOS a fermé la page pour libérer de la mémoire : on la rouvre avec le dernier suivi.
@@ -81,6 +103,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKScriptM
             case "partager":
                 guard let name = body["nom"] as? String, let text = body["texte"] as? String else { return (nil, "message incomplet") }
                 try share(text, named: name)
+            case "nuage":
+                guard let text = body["texte"] as? String else { return (nil, "message incomplet") }
+                cloud.write(text)
             case "repos":
                 let date = (body["fin"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
                 await RestAlert.shared.schedule(at: date)

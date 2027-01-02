@@ -48,8 +48,9 @@ jobs:
           path: build/captures
           retention-days: 7
 
+  # À chaque changement : construire seulement. Avec « Run workflow » : signer et envoyer aussi.
   testflight:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -59,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Vérifier les secrets
+        if: github.event_name == 'workflow_dispatch'
         env:
           KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
@@ -76,26 +78,45 @@ jobs:
             -archivePath build/Muscle.xcarchive -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" | grep -E "error:|warning: .*swift|ARCHIVE"
           test -f build/Muscle.xcarchive/Products/Applications/Muscle.app/web/js/app.js
+      # L'export garde les droits écrits dans l'archive : sans cette étape, iCloud serait absent de l'appli envoyée.
+      - name: Ajouter le droit iCloud
+        run: |
+          app=build/Muscle.xcarchive/Products/Applications/Muscle.app
+          sed "s/\$(TeamIdentifierPrefix)\$(CFBundleIdentifier)/${TEAM_ID:-EQUIPE}.io.github.bekohub.muscle/" ios/Muscle.entitlements > build/droits.plist
+          codesign --force --sign - --entitlements build/droits.plist "$app"
+          codesign -d --entitlements - --xml "$app" | grep -q "ubiquity-kvstore-identifier</key><string>${TEAM_ID:-EQUIPE}\.io\.github\.bekohub\.muscle<"
+          echo "Droit iCloud présent dans l'archive."
       - name: Signer et envoyer à TestFlight
+        if: github.event_name == 'workflow_dispatch'
         env:
           KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           umask 077
           trap 'rm -f "$RUNNER_TEMP/cle.p8"' EXIT
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/cle.p8"
+          # D'abord dans un dossier, pour vérifier le droit iCloud, puis chez Apple.
+          for sortie in export upload; do
           cat > build/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$sortie</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
           </plist>
           PLIST
-          xcodebuild -exportArchive -archivePath build/Muscle.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export \
+          xcodebuild -exportArchive -archivePath build/Muscle.xcarchive -exportOptionsPlist build/export.plist -exportPath "build/$sortie" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/cle.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" \
+            || { echo "::error::Échec ($sortie). Si le message ci-dessus parle d'iCloud ou de profil : cocher iCloud dans l'App ID (voir README, Appli iOS)"; exit 1; }
+          if [ $sortie = export ]; then
+            unzip -q build/export/*.ipa -d build/ipa
+            codesign -d --entitlements - --xml build/ipa/Payload/Muscle.app | grep -q "ubiquity-kvstore-identifier" \
+              || { echo "::error::iCloud absent de la signature : cocher iCloud dans l'App ID io.github.bekohub.muscle (voir README, Appli iOS)"; exit 1; }
+            echo "Droit iCloud présent dans l'appli signée."
+          fi
+          done

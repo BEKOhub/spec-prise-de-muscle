@@ -2,7 +2,7 @@ import Foundation
 
 /// Le suivi, dans un fichier de l'appli : iOS ne l'efface pas tout seul, et il fait partie de la sauvegarde de l'iPhone.
 struct Storage {
-    static let keys = ["muscle-5-semaines", "muscle-5-semaines-illisible"]
+    static let keys = ["muscle-5-semaines", "muscle-5-semaines-illisible", "muscle-5-semaines-icloud"]
 
     private let folder = URL.applicationSupportDirectory.appendingPathComponent("Suivi", isDirectory: true)
 
