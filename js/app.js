@@ -682,7 +682,6 @@ function welcomeCard() {
   return h("section", { class: "carte" },
     h("h2", {}, "Vérifie ton profil"),
     h("p", { class: "discret" }, "Le programme et les repas s'adaptent à toi. Tu peux tout changer plus tard dans Réglages."),
-    cloudOn() && h("p", { class: "note" }, "Déjà un suivi sur ton autre appareil ? Attends un peu, avec du réseau : il arrive ici tout seul par iCloud."),
     profileFields("accueil"),
     trainingFields("accueil"),
     healthChoice("accueil"),
@@ -814,7 +813,10 @@ function viewToday() {
         h("div", { class: "affiche-semaine" }, h("h1", {}, "Bienvenue"), barbell(0)),
         h("p", {}, `${WEEK_COUNT} semaines pour prendre du muscle. Vérifie ces réglages, puis c'est parti.`)),
       installCard(),
-      columns(startCard(today), welcomeCard()),
+      columns([
+        cloudOn() && h("p", { class: "note" }, "Déjà un suivi sur ton autre appareil ? Attends un peu, avec du réseau : il arrive ici tout seul par iCloud."),
+        startCard(today),
+      ], welcomeCard()),
     ];
   }
   if (ui.day && ui.day >= startDate && ui.day < today) return viewPastDay(ui.day);

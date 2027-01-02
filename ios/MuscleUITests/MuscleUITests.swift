@@ -137,6 +137,8 @@ final class MuscleUITests: XCTestCase {
         assertAppears(text("Bienvenue"), "Bienvenue")
         assertAppears(text("Tu commences quand"), "Tu commences quand ?")
         capture("8-bienvenue")
+        // En bas du formulaire : il faut parfois faire défiler.
+        if !button("C'est bon").isHittable { app.webViews.firstMatch.swipeUp() }
         button("C'est bon").tap()
         assertAppears(text("Semaine 1"), "Semaine 1")
     }
